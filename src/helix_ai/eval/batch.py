@@ -1,10 +1,14 @@
 """Hidden-set batch runner (SPEC §8.4). This output is what SFS scores.
 
-uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_helix_ai.xlsx [--workers 1]
+uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_helix_ai.xlsx [--concurrency 3]
 
 Input: .xlsx / .csv / .jsonl with a column named like Question / Frage / Domanda (+ optional ID).
-Output: xlsx with  ID | Question | Language | Answer | Sources | Confidence | Outcome | Response time (s)
+Output: xlsx sheet "Answers":  ID | Question | Language | Answer | Sources | Confidence | Outcome | Response time (s)
+        sheet "Timing":   per question start/end, response time and its breakdown (route, registry, retrieval, LLM,
+                          verify), answer path (template = no LLM, 8B, 70B, 70B→8B timeout fallback), LLM calls
 plus <out>.jsonl with full traces. Predictions are never edited by hand.
+Response time is measured per question from the moment it starts (not from batch start), so concurrency does not
+inflate it beyond what the gateway itself adds.
 """
 from __future__ import annotations
 
@@ -48,31 +52,46 @@ def read_questions(path: Path) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
-def run_one(qid, q: str) -> dict:
-    t0 = time.perf_counter()
+def run_one(qid, q: str, batch_t0: float = 0.0) -> dict:
+    started = time.perf_counter()
+    t0 = started
     try:
         res = pipeline.ask(str(q))
         err = None
     except Exception as e:  # noqa: BLE001
         res, err = {"outcome": "error", "text": "", "answer": "", "citations": [], "confidence": "low"}, repr(e)
     t = time.perf_counter() - t0
-    return {"ID": qid, "Question": q, "res": res, "t": t, "error": err}
+    return {"ID": qid, "Question": q, "res": res, "t": t, "error": err,
+            "start_s": round(started - batch_t0, 2), "end_s": round(started - batch_t0 + t, 2)}
+
+
+def answer_path(res: dict) -> str:
+    v = res.get("verify") or {}
+    if v.get("template"):
+        return "template (no LLM)"
+    calls = (res.get("trace") or {}).get("llm_calls") or []
+    if not calls:
+        return "fallback (no LLM)" if v.get("fallback") else "-"
+    p = "70B→8B (timeout)" if v.get("timeout") else ("8B" if "8b" in calls[0]["model"] else "70B")
+    return p + (" + 70B repair" if v.get("repairs") else "")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--workers", type=int, default=1,
-                    help="parallel questions; response time is measured per question either way")
+    ap.add_argument("--concurrency", "--workers", dest="concurrency", type=int, default=3,
+                    help="questions in flight (default 3); response time is measured per question either way")
     a = ap.parse_args()
     qs = read_questions(Path(a.inp))
     print(f"{len(qs)} questions from {a.inp}")
     from ..index import search as _search
     _search.warmup()  # model loading must not count towards the first question's response time
-    with ThreadPoolExecutor(max_workers=a.workers) as ex:
-        results = list(ex.map(lambda r: run_one(r[0], r[1]), qs[["ID", "Question"]].itertuples(index=False)))
-    rows = []
+    batch_t0 = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=max(1, a.concurrency)) as ex:
+        results = list(ex.map(lambda r: run_one(r[0], r[1], batch_t0), qs[["ID", "Question"]].itertuples(index=False)))
+    wall = time.perf_counter() - batch_t0
+    rows, timing = [], []
     for r in results:
         res = r["res"]
         rows.append({
@@ -82,7 +101,15 @@ def main() -> None:
             "Confidence": res.get("confidence_label") or res.get("confidence") or "",
             "Outcome": res.get("outcome"), "Response time (s)": round(r["t"], 2),
         })
-        print(f"[{r['ID']}] {res.get('outcome')} {r['t']:.1f}s  {(res.get('answer') or '')[:90]!r}" + (f"  ERROR {r['error']}" if r["error"] else ""))
+        tm = res.get("timings") or {}
+        timing.append({"ID": r["ID"], "Path": answer_path(res), "Intent": (res.get("route") or {}).get("intent"),
+                       "Start (s)": r["start_s"], "End (s)": r["end_s"], "Response time (s)": round(r["t"], 2),
+                       **{lbl: round(tm[k], 2) if k in tm else None for k, lbl in
+                          (("t_route", "Route (s)"), ("t_registry", "Registry (s)"), ("t_retrieve", "Retrieval (s)"),
+                           ("t_llm", "LLM (s)"), ("t_verify", "Verify+repair (s)"))},
+                       "LLM calls": len((res.get("trace") or {}).get("llm_calls") or []),
+                       "Error": r["error"] or ""})
+        print(f"[{r['ID']}] {res.get('outcome')} {r['t']:.1f}s {timing[-1]['Path']:<18}  {(res.get('answer') or '')[:90]!r}" + (f"  ERROR {r['error']}" if r["error"] else ""))
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
@@ -91,12 +118,18 @@ def main() -> None:
         ws = xw.sheets["Answers"]
         for col, width in zip("ABCDEFGH", (10, 50, 9, 90, 60, 12, 12, 16)):
             ws.column_dimensions[col].width = width
+        pd.DataFrame(timing).to_excel(xw, index=False, sheet_name="Timing")
+        xw.sheets["Timing"].column_dimensions["B"].width = 26
     with out.with_suffix(".jsonl").open("w") as f:
         for r in results:
             f.write(json.dumps({"ID": r["ID"], "Question": r["Question"], "t": r["t"], "error": r["error"],
                                 **r["res"]}, ensure_ascii=False, default=str) + "\n")
     ts = sorted(r["t"] for r in results)
-    print(f"\nWrote {out} and {out.with_suffix('.jsonl')}. p50={ts[len(ts)//2]:.1f}s  max={ts[-1]:.1f}s")
+    p95 = ts[min(len(ts) - 1, int(0.95 * len(ts)))]
+    no_llm = sum(1 for t in timing if "no LLM" in t["Path"])
+    print(f"\nWrote {out} and {out.with_suffix('.jsonl')}.\n{len(ts)} questions, concurrency {a.concurrency}: "
+          f"wall {wall:.1f}s, per-question p50={ts[len(ts)//2]:.1f}s p95={p95:.1f}s max={ts[-1]:.1f}s, "
+          f"no-LLM {no_llm}/{len(ts)}")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { SUBSTRATE_LABEL, Viz } from "../api";
 import type { SourceRef } from "./SourceViewer";
 
@@ -258,12 +258,8 @@ export function SelectionViz({ d, onOpen }: { d: any; onOpen: Open }) {
           </button>
           {d.alternatives?.length > 0 && (
             <div className="mt-3">
-              <div className="font-semibold text-xs text-zinc-500 uppercase">Alternatives</div>
-              {d.alternatives.slice(0, 4).map((a: any, i: number) => (
-                <div key={i} className="text-xs mono cursor-pointer hover:underline" onClick={() => onOpen({ doc_id: a.src_doc, page: a.src_page })}>
-                  {a.fastener_item} + {a.sleeve_type} {fmt(a.sleeve_length_mm)} mm → {fmt(a.clamp_min_mm)}–{fmt(a.clamp_max_mm)} mm
-                </div>
-              ))}
+              <div className="font-semibold text-xs text-zinc-500 uppercase">Clamping ranges (chosen first, then alternatives)</div>
+              <ClampChart rows={[b, ...d.alternatives.filter((a: any) => a.fastener_item !== b.fastener_item || a.sleeve_length_mm !== b.sleeve_length_mm || a.sleeve_type !== b.sleeve_type).slice(0, 4)]} buildup={d.buildup_mm} onOpen={onOpen} />
             </div>
           )}
           {d.preassembled?.length > 0 && (
@@ -283,8 +279,10 @@ export function SelectionViz({ d, onOpen }: { d: any; onOpen: Open }) {
 }
 
 function RpmChart({ d, onOpen }: { d: any; onOpen: Open }) {
-  const bars: any[] = d.bars || [];
-  const max = Math.max(3500, ...bars.map((b) => b.max));
+  const docBars: any[] = d.bars || [];
+  // an asked substrate without a documented speed is shown as a gap, never filled in
+  const bars: any[] = d.highlight && !docBars.some((b) => b.label === d.highlight) ? [...docBars, { label: d.highlight, gap: true }] : docBars;
+  const max = Math.max(3500, ...docBars.map((b) => b.max));
   return (
     <Card title={`Installation: ${d.code ?? ""}`} note="setting speed per substrate (product sheet)">
       <svg width={560} height={40 + bars.length * 36}>
@@ -297,14 +295,25 @@ function RpmChart({ d, onOpen }: { d: any; onOpen: Open }) {
           </g>
         ))}
         {bars.map((b, i) => (
-          <g key={i} className="cursor-pointer" onClick={() => onOpen({ doc_id: b.doc_id, page: b.page, quote: "rpm" })}>
+          <g key={i} className={b.gap ? "" : "cursor-pointer"} onClick={() => !b.gap && onOpen({ doc_id: b.doc_id, page: b.page, quote: `${b.min}` })}>
             <text x={110} y={30 + i * 36} fontSize="12" textAnchor="end" fill={d.highlight === b.label ? "#b45309" : "#27272a"}>
               {SUBSTRATE_LABEL[b.label] ?? b.label}
             </text>
-            <rect x={120 + (b.min / max) * 400} y={16 + i * 36} width={((b.max - b.min) / max) * 400} height={20} rx={3} fill={d.highlight === b.label ? "#f59e0b" : "#a1a1aa"} />
-            <text x={124 + (b.max / max) * 400} y={30 + i * 36} fontSize="11">
-              {b.min}–{b.max} rpm
-            </text>
+            {b.gap ? (
+              <>
+                <rect x={120} y={16 + i * 36} width={400} height={20} rx={3} fill="none" stroke="#f87171" strokeDasharray="5 4" />
+                <text x={128} y={30 + i * 36} fontSize="11" fill="#dc2626">
+                  not documented for this substrate
+                </text>
+              </>
+            ) : (
+              <>
+                <rect x={120 + (b.min / max) * 400} y={16 + i * 36} width={((b.max - b.min) / max) * 400} height={20} rx={3} fill={d.highlight === b.label ? "#f59e0b" : "#a1a1aa"} />
+                <text x={124 + (b.max / max) * 400} y={30 + i * 36} fontSize="11">
+                  {b.min}–{b.max} rpm
+                </text>
+              </>
+            )}
           </g>
         ))}
       </svg>
@@ -319,26 +328,36 @@ function RpmChart({ d, onOpen }: { d: any; onOpen: Open }) {
   );
 }
 
-function PullthroughChart({ d }: { d: any }) {
+function PullthroughChart({ d, onOpen }: { d: any; onOpen: Open }) {
   const pts: any[] = d.tested || [];
-  const ths = Array.from(new Set([...pts.map((p) => p.thickness_mm), ...(d.asked_thickness_mm ? [d.asked_thickness_mm] : [])])).sort((a, b) => a - b);
+  const ths: number[] = Array.from(new Set<number>([...pts.map((p) => p.thickness_mm), ...(d.asked_thickness_mm ? [d.asked_thickness_mm] : [])])).sort((a, b) => a - b);
+  const maxN = Math.max(1, ...pts.map((p) => p.max_n));
+  const H = 150;
+  const [sel, setSel] = useState<number | null>(null);
+  const cur = pts.find((p) => p.thickness_mm === (sel ?? d.asked_thickness_mm)) ?? null;
   return (
-    <Card title={`isoweld pull-through: ${d.membrane}`} note="tested thicknesses only; untested = gap, never extrapolated">
-      <div className="flex items-end gap-3 h-40">
+    <Card title={`isoweld pull-through · ${d.membrane}`} note="range of (limited) design values per tested thickness · untested = gap, never extrapolated">
+      <div className="flex items-end gap-3" style={{ height: H + 40 }}>
         {ths.map((t) => {
           const p = pts.find((x) => x.thickness_mm === t);
           const asked = t === d.asked_thickness_mm;
           return (
-            <div key={t} className="flex flex-col items-center gap-1 w-20">
+            <div key={t} className="flex flex-col items-center gap-1 w-20 cursor-pointer" onClick={() => setSel(t)}>
               {p ? (
                 <>
-                  <div className="text-[10px] text-zinc-500">{Math.round(p.min_n)}–{Math.round(p.max_n)} N</div>
-                  <div className="w-10 bg-emerald-500/70 rounded-t" style={{ height: `${Math.min(110, p.n_membranes * 4 + 20)}px` }} />
-                  <div className="text-[10px] text-zinc-500">{p.n_membranes} membranes</div>
+                  <div className="text-[10px] text-zinc-600">
+                    {Math.round(p.min_n)}–{Math.round(p.max_n)} N
+                  </div>
+                  <div className="relative w-8 bg-zinc-100 rounded" style={{ height: H }}>
+                    <div
+                      className={`absolute w-8 rounded ${asked ? "bg-amber-500" : "bg-emerald-500/70"}`}
+                      style={{ bottom: (p.min_n / maxN) * H, height: Math.max(3, ((p.max_n - p.min_n) / maxN) * H) }}
+                    />
+                  </div>
                 </>
               ) : (
-                <div className={`w-10 h-24 border-2 border-dashed rounded ${asked ? "border-red-400" : "border-zinc-300"} flex items-center justify-center text-[10px] text-red-600`}>
-                  not tested
+                <div className={`w-8 border-2 border-dashed rounded ${asked ? "border-red-400 bg-red-50" : "border-zinc-300"} flex items-center justify-center`} style={{ height: H }}>
+                  <span className="text-[9px] text-red-600 [writing-mode:vertical-rl]">not tested</span>
                 </div>
               )}
               <div className={`text-xs ${asked ? "font-bold text-amber-700" : ""}`}>{fmt(t)} mm</div>
@@ -346,7 +365,55 @@ function PullthroughChart({ d }: { d: any }) {
           );
         })}
       </div>
+      {cur && (
+        <table className="text-xs mt-3 w-full">
+          <thead>
+            <tr className="text-left text-zinc-500">
+              <th>Membrane ({fmt(cur.thickness_mm)} mm)</th>
+              <th>OEM</th>
+              <th className="text-right">design N</th>
+              <th className="text-right">limited N</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cur.products.map((x: any, i: number) => (
+              <tr key={i} className="border-t border-zinc-100 cursor-pointer hover:bg-zinc-50" onClick={() => onOpen({ doc_id: x.doc_id, page: x.page, quote: x.product, label: x.cell })}>
+                <td>{x.product}</td>
+                <td>{x.oem}</td>
+                <td className="text-right">{fmt(Math.round(x.design_n))}</td>
+                <td className="text-right">{x.limited_n == null ? "—" : fmt(Math.round(x.limited_n))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="text-[11px] text-zinc-500 mt-2">{d.note}</div>
     </Card>
+  );
+}
+
+function ClampChart({ rows, buildup, onOpen }: { rows: any[]; buildup: number; onOpen: Open }) {
+  const max = Math.max(buildup, ...rows.map((r) => r.clamp_max_mm)) * 1.1;
+  const W = 420;
+  const x = (mm: number) => 150 + (mm / max) * (W - 160);
+  return (
+    <svg width={W} height={24 + rows.length * 22} className="mt-2">
+      <line x1={x(buildup)} x2={x(buildup)} y1={4} y2={12 + rows.length * 22} stroke="#d97706" strokeDasharray="4 3" strokeWidth={2} />
+      <text x={x(buildup) + 3} y={20 + rows.length * 22} fontSize="10" fill="#b45309">
+        {fmt(buildup)} mm
+      </text>
+      {rows.map((r, i) => {
+        const ok = r.clamp_min_mm <= buildup && buildup <= r.clamp_max_mm;
+        return (
+          <g key={i} className="cursor-pointer" onClick={() => onOpen({ doc_id: r.src_doc, page: r.src_page, quote: String(r.sleeve_length_mm) })}>
+            <text x={145} y={18 + i * 22} fontSize="10" textAnchor="end" className="mono">
+              {r.fastener_item} + {r.sleeve_type} {fmt(r.sleeve_length_mm)}
+            </text>
+            <rect x={x(r.clamp_min_mm)} y={8 + i * 22} width={Math.max(2, x(r.clamp_max_mm) - x(r.clamp_min_mm))} height={13} rx={2} fill={i === 0 ? "#10b981" : ok ? "#6ee7b7" : "#d4d4d8"} />
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -490,7 +557,7 @@ export default function VizPanel({ viz, data, onOpen, onPick }: { viz: Viz; data
     case "selection":
       return <SelectionViz d={data} onOpen={onOpen} />;
     case "range_chart":
-      return viz.metric === "pullthrough" ? <PullthroughChart d={data} /> : <RpmChart d={data} onOpen={onOpen} />;
+      return viz.metric === "pullthrough" ? <PullthroughChart d={data} onOpen={onOpen} /> : <RpmChart d={data} onOpen={onOpen} />;
     case "checklist":
       return <Checklist d={data} onPick={onPick} />;
     case "not_documented":

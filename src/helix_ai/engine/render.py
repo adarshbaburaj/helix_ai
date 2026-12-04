@@ -121,13 +121,23 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
         extra = [{"param": r["param"], "value": r["value"], "unit": r["unit"], **_src(r)} for r in rows if r["param"] != "rpm_range"]
         return {"bars": bars, "requirements": extra, "highlight": viz.get("highlight_substrate"), "code": (viz.get("keys") or [None])[0]}
     if t == "range_chart" and viz.get("metric") == "pullthrough":
-        rows = fb_data.get("pullthrough") or []
-        by = {}
+        mt = viz.get("membrane")
+        rows = T.q("SELECT membrane_product, oem, thickness_mm, design_value_n, limited_value_n, src_doc, src_sheet, src_cell "
+                   "FROM pullthrough WHERE membrane_type=? ORDER BY thickness_mm, design_value_n", mt) if mt else []
+        by: dict = {}
         for r in rows:
-            by.setdefault(r["thickness_mm"], []).append(r["limited_value_n"] or r["design_value_n"])
-        pts = [{"thickness_mm": k, "n_membranes": len(v), "min_n": min(v), "max_n": max(v)} for k, v in sorted(by.items())]
-        return {"membrane": viz.get("membrane"), "asked_thickness_mm": viz.get("thickness"), "tested": pts,
-                "doc": T.q("SELECT doc_id FROM doc WHERE doc_type='pullthrough_xlsx'")[0]["doc_id"]}
+            by.setdefault(r["thickness_mm"], []).append(r)
+        pts = [{"thickness_mm": k, "n_membranes": len(v),
+                "min_n": min(x["limited_value_n"] or x["design_value_n"] for x in v),
+                "max_n": max(x["limited_value_n"] or x["design_value_n"] for x in v),
+                "products": [{"product": x["membrane_product"], "oem": x["oem"], "design_n": x["design_value_n"],
+                              "limited_n": x["limited_value_n"], "doc_id": x["src_doc"], "page": 1,
+                              "cell": f"{x['src_sheet']}!{x['src_cell']}" if x.get("src_cell") else x.get("src_sheet")} for x in v]}
+               for k, v in sorted(by.items())]
+        did = T.q("SELECT doc_id FROM doc WHERE doc_type='pullthrough_xlsx'")
+        return {"membrane": mt, "asked_thickness_mm": viz.get("thickness"), "tested": pts,
+                "doc": did[0]["doc_id"] if did else None,
+                "note": "isoweld pull-through test table; design values in the Roof Calculator take precedence"}
     if t == "checklist":
         picks = {}
         if "sleeve_code" in viz.get("missing", []):

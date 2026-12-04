@@ -84,3 +84,12 @@ def test_selection_panel_and_render():
     assert all(sourced(s) for s in d["sleeve_items"])
     assert d["image"]["name"] == "PSI_Concrete_Thick insu_R50_TIA-T25-6,3.jpg" and "not to scale" in d["image"]["label"]
     assert fr_images.match("steel", "BS-6,1×60", "RP50n") is None  # no render for this combination: show none
+
+
+def test_range_charts():
+    _, d = panel(ITEMS["FS-009"]["Question"])  # rpm per substrate
+    assert d["bars"] and all(sourced(b) and b["min"] < b["max"] for b in d["bars"])
+    viz, d = panel("Quelle est la valeur d'arrachement d'une membrane PVC de 2,0 mm avec isoweld ?")
+    assert viz["type"] == "range_chart" and viz["metric"] == "pullthrough"
+    assert d["tested"] and all(p["products"] and all(x["doc_id"] for x in p["products"]) for p in d["tested"])
+    assert d["asked_thickness_mm"] == 2.0 and 2.0 not in [p["thickness_mm"] for p in d["tested"]]  # gap, not a value

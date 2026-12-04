@@ -357,29 +357,63 @@ function NotDocumented({ d }: { d: any }) {
   );
 }
 
+const KIND_STYLE: Record<string, string> = { seam: "bg-sky-100 text-sky-800", field: "bg-violet-100 text-violet-800" };
+
 function Comparison({ d, onOpen }: { d: any; onOpen: Open }) {
+  if (d.mode === "products") {
+    return (
+      <Card title="Product comparison" note={`attribute: ${d.attr ?? "material"} · from the product sheets`}>
+        <div className="grid md:grid-cols-3 gap-3">
+          {(d.products || []).map((p: any, i: number) => (
+            <div key={p.code} className={`border rounded p-3 cursor-pointer hover:bg-zinc-50 ${i === 0 ? "border-amber-400" : "border-zinc-200"}`} onClick={() => onOpen({ doc_id: p.doc_id, page: p.page, quote: p.material })}>
+              <div className="font-semibold mono">{p.code}</div>
+              <div className="text-xs text-zinc-500 mb-1">{p.family?.replace("_", " ")}</div>
+              <Attr k="Material" v={p.material} />
+              <Attr k="Corrosion protection" v={p.coating} />
+              <Attr k="Substrates" v={(p.substrates || []).map((s: string) => SUBSTRATE_LABEL[s] ?? s).join(", ")} />
+            </div>
+          ))}
+        </div>
+      </Card>
+    );
+  }
   const systems = d.systems || {};
   return (
-    <Card title="System comparison" note="System and Product Overview matrix">
+    <Card title="System comparison" note="System and Product Overview · click a card or component to open the source">
       <div className="grid md:grid-cols-3 gap-3">
-        {Object.entries(systems).map(([s, rows]: any) => {
-          const r0 = rows[0];
-          const bySub: Record<string, string[]> = {};
-          rows.forEach((r: any) => (bySub[r.subsystem] = Array.from(new Set([...(bySub[r.subsystem] || []), r.component]))));
-          return (
-            <div key={s} className="border border-zinc-200 rounded p-3 cursor-pointer hover:bg-zinc-50" onClick={() => r0 && onOpen({ doc_id: r0.src_doc, page: r0.src_page, quote: s })}>
-              <div className="font-semibold">{s}®</div>
-              <div className="text-xs text-amber-700 mb-2">{r0?.system_type}</div>
-              {Object.entries(bySub).map(([k, v]) => (
-                <div key={k} className="text-xs mb-1">
-                  <span className="font-medium">{k}:</span> <span className="mono">{v.join(", ")}</span>
-                </div>
-              ))}
+        {Object.entries(systems).map(([s, c]: any) => (
+          <div key={s} className="border border-zinc-200 rounded p-3 flex flex-col gap-2">
+            <div className="flex items-center gap-2 cursor-pointer" onClick={() => onOpen({ doc_id: c.doc_id, page: c.page, quote: c.system_type })}>
+              <div className="font-semibold text-lg">{s}®</div>
+              <span className={`text-[11px] px-2 py-0.5 rounded ${KIND_STYLE[c.kind] ?? "bg-zinc-100"}`}>{c.kind === "seam" ? "seam fastening" : c.kind === "field" ? "field fastening" : c.system_type}</span>
             </div>
-          );
-        })}
+            {(c.subsystems || []).map((g: any) => (
+              <div key={g.name} className="text-xs">
+                <div className="font-medium text-zinc-700">{g.name}</div>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {g.components.map((x: any) => (
+                    <button key={x.code} title={x.type} onClick={() => onOpen({ doc_id: c.doc_id, page: c.page, quote: x.code })} className="mono px-1.5 py-0.5 rounded border border-zinc-200 hover:bg-amber-50">
+                      {x.code}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <Attr k="Substrates" v={(c.substrates || []).map((x: string) => SUBSTRATE_LABEL[x] ?? x).join(", ")} />
+            <Attr k="Fastener material" v={(c.materials || []).join(", ")} />
+          </div>
+        ))}
       </div>
     </Card>
+  );
+}
+
+function Attr({ k, v }: { k: string; v?: string | null }) {
+  return (
+    <div className="text-xs">
+      <span className="text-zinc-500">{k}: </span>
+      <span>{v || "not documented"}</span>
+    </div>
   );
 }
 
@@ -427,7 +461,7 @@ export default function VizPanel({ viz, data, onOpen, onPick }: { viz: Viz; data
     case "not_documented":
       return <NotDocumented d={data} />;
     case "comparison":
-      return data.systems ? <Comparison d={data} onOpen={onOpen} /> : null;
+      return data.systems || data.products ? <Comparison d={data} onOpen={onOpen} /> : null;
     case "vision_candidates":
       return <VisionCandidates d={data} />;
     default:

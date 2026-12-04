@@ -48,3 +48,12 @@ def test_practice_panel(qid):
         row = next(r for r in d["rows"] if r["item"] in d["highlight"])
         assert "1814780" in d["asked_numbers"]
         assert {(a["catalogue"], a["page"]) for a in row["art_nos"]} >= {("Flachdach-Katalog 2025", 139)}
+
+
+def test_comparison_cards():
+    _, d = panel(ITEMS["FS-004"]["Question"])
+    cards = d["systems"]
+    assert set(cards) == {"isofast", "isotak", "isoweld"}
+    assert cards["isoweld"]["kind"] == "field" and cards["isofast"]["kind"] == "seam"
+    for c in cards.values():
+        assert c["substrates"] and c["materials"] and c["subsystems"] and sourced(c)

@@ -119,8 +119,37 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
             picks["substrate"] = ["steel", "timber", "concrete", "aerated_concrete"]
         return {"missing": viz.get("missing", []), "quick_picks": picks}
     if t == "comparison" and viz.get("systems"):
-        mx = T.q("SELECT DISTINCT system, system_type, subsystem, component_type, component, purpose, src_doc, src_page FROM system_matrix")
-        return {"systems": {s: [m for m in mx if m["system"] == s] for s in viz["systems"]}}
+        mx = T.q("SELECT system, system_type, subsystem, component_type, component, fastener, fastener_material, substrate, "
+                 "src_doc, src_page FROM system_matrix")
+        cards = {}
+        for sname in viz["systems"]:
+            rows = [m for m in mx if m["system"] == sname]
+            if not rows:
+                continue
+            subsys: dict[str, dict] = {}
+            for m in rows:
+                g = subsys.setdefault(m["subsystem"], {"components": {}, "fasteners": set()})
+                g["components"].setdefault(m["component"], m["component_type"])
+                g["fasteners"].add(m["fastener"])
+            st = rows[0]["system_type"] or ""
+            cards[sname] = {
+                "system_type": st, "kind": "seam" if "seam" in st.lower() else ("field" if "field" in st.lower() else st),
+                "subsystems": [{"name": k, "components": [{"code": c, "type": ty} for c, ty in v["components"].items()],
+                                "fasteners": sorted(v["fasteners"])} for k, v in subsys.items()],
+                "substrates": list(dict.fromkeys(m["substrate"] for m in rows if m["substrate"])),
+                "materials": sorted({(m["fastener_material"] or "").strip() for m in rows if (m["fastener_material"] or "").strip()}),
+                **_src(rows[0])}
+        return {"mode": "systems", "systems": cards}
+    if t == "comparison" and viz.get("keys"):  # product vs product (e.g. same material)
+        out = []
+        for c in viz["keys"]:
+            p = T.q("SELECT code, family, material, coating, src_doc FROM product WHERE code=?", c)
+            if not p:
+                continue
+            subs = [r["substrate"] for r in T.q("SELECT DISTINCT substrate FROM substrate_support WHERE code=?", c)]
+            out.append({**{k: p[0][k] for k in ("code", "family", "material", "coating")}, "substrates": subs,
+                        "doc_id": p[0]["src_doc"], "page": 1})
+        return {"mode": "products", "attr": viz.get("attr"), "products": out}
     if t == "not_documented":
         return {"policy": viz.get("policy"), "item": viz.get("item")}
     return {}

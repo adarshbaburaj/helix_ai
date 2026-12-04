@@ -106,11 +106,22 @@ def parse_source_of_truth(s: str | None) -> list[dict]:
     return out
 
 
-def source_checks(item: dict, bot: dict) -> dict:
-    gold = parse_source_of_truth(item.get("Source of truth"))
-    if not gold:
-        return {"src_applicable": False}
-    cites = bot.get("citations") or []
+_ANS_CIT_RE = re.compile(r"\(([^()]{4,120}?),\s*(?:S\.|p\.|p\.|page|Seite)\s*(\d+)\)")
+
+
+def sources_from_answer(ans: str | None) -> list[dict]:
+    """Extra dev items carry their source only inside the reviewed answer: '(Flachdach-Katalog 2025, S. 203)'."""
+    syn = (("Produktdatenblatt", "Product Sheet"), ("Fiche produit", "Product Sheet"), ("Scheda prodotto", "Product Sheet"))
+    out = []
+    for m in _ANS_CIT_RE.finditer(ans or ""):
+        t = m.group(1).strip()
+        for a, b in syn:
+            t = t.replace(a, b)
+        out.append({"title": t, "page": int(m.group(2))})
+    return out
+
+
+def _hits(gold: list[dict], cites: list[dict]) -> tuple[bool, bool]:
     doc_hit = page_hit = False
     for g in gold:
         gt = norm_text(g["title"])
@@ -121,7 +132,21 @@ def source_checks(item: dict, bot: dict) -> dict:
                 doc_hit = True
                 if g["page"] is None or c.get("page") == g["page"]:
                     page_hit = True
+    return doc_hit, page_hit
+
+
+def source_checks(item: dict, bot: dict) -> dict:
+    gold = parse_source_of_truth(item.get("Source of truth"))
+    if not gold:
+        ext = sources_from_answer(item.get("Reviewed answer"))
+        if not ext:
+            return {"src_applicable": False}
+        d, p = _hits(ext, bot.get("citations") or [])
+        return {"src_applicable": False, "src_ext_applicable": True, "src_doc_hit_ext": d, "src_page_hit_ext": p,
+                "gold_sources": ext}
+    doc_hit, page_hit = _hits(gold, bot.get("citations") or [])
     return {"src_applicable": True, "src_doc_hit": doc_hit, "src_page_hit": page_hit,
+            "src_ext_applicable": True, "src_doc_hit_ext": doc_hit, "src_page_hit_ext": page_hit,
             "gold_sources": gold}
 
 
@@ -158,6 +183,9 @@ def summarise(rows: list[dict[str, Any]]) -> dict:
         "must_not_violations": sum(1 for r in rows if r.get("must_not_violated")),
         "src_doc_accuracy": rate("src_doc_hit", lambda r: r.get("src_applicable")),
         "src_page_accuracy": rate("src_page_hit", lambda r: r.get("src_applicable")),
+        # also counts the extra dev items, whose source is only written inside the reviewed answer
+        "src_doc_accuracy_ext": rate("src_doc_hit_ext", lambda r: r.get("src_ext_applicable")),
+        "src_page_accuracy_ext": rate("src_page_hit_ext", lambda r: r.get("src_ext_applicable")),
         "latency_p50_s": round(p(0.5), 2) if lat else None,
         "latency_p95_s": round(p(0.95), 2) if lat else None,
         "verifier_claims_dropped": sum(r.get("claims_dropped", 0) for r in rows),

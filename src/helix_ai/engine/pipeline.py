@@ -12,6 +12,7 @@ from .. import llm
 from ..config import settings
 from ..index import search as S
 from . import answer as A
+from . import cite as C
 from . import facts as F
 from . import render as R
 from . import templates as TPL
@@ -25,6 +26,7 @@ NO_RETRIEVAL = {"predrill", "by_substrate", "policy:price", "policy:ean", "polic
                 "false_premise", "lookup_matno", "pullthrough"}
 ROUTING = os.environ.get("HELIX_ROUTING", "routed")  # routed | main_only | fast_only
 TEMPLATES = os.environ.get("HELIX_TEMPLATES", "1") != "0"  # deterministic answers for certain registry/policy intents
+CITE_DETERMINISTIC = os.environ.get("HELIX_CITE_DETERMINISTIC", "1") != "0"  # cite where the values were found
 
 
 _EID = re.compile(r"\s*\((?:siehe|see|vgl\.|cf\.|voir|vedi)?\s*\[?[re]\d+\]?(?:\s*(?:[/,;]|and|und|et|e)\s*\[?[re]\d+\]?)*\)"
@@ -251,7 +253,12 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
 def _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, repairs, v) -> dict:
     ans["answer"] = strip_evidence_ids(ans.get("answer") or "")
     outcome = ans.get("outcome", "answer")
-    citations = _citations(v["claims_kept"], fb, pages, lang, outcome)
+    citations = []
+    if model != "template" and not ans.get("_fallback") and outcome == "answer" and CITE_DETERMINISTIC:
+        # LLM answers: cite where the answer's values were actually found, not the model's evidence pick
+        citations = C.assign(ans.get("answer", ""), v["claims_kept"], fb.items, pages, lang, question=question)
+    if not citations:
+        citations = _citations(v["claims_kept"], fb, pages, lang, outcome)
     # an omitted detail (coverage) lowers confidence to medium at most; unsupported content makes it low
     conf = _confidence(ro.intent, ans, V.severity(v) < 10 if "missing" in v else v["ok"], len(v["claims_dropped"]), top_score, fb)
     if conf == "high" and v.get("missing"):

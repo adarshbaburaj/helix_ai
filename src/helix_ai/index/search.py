@@ -223,6 +223,9 @@ def page_evidence(refs: list[tuple[str, int]], lang: str = "en", start: int = 1)
     return items
 
 
+TITLE_CODE_TYPES = ("dop", "product_sheet", "tools_sheet")
+
+
 def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_queries: list[str] | None = None,
            k: int = 8, prefer_types: dict[str, float] | None = None, rerank_top: int = 24) -> dict:
     t0 = time.perf_counter()
@@ -264,6 +267,10 @@ def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_q
             prior *= prefer_types[r["doc_type"]]
         boost = 1.0
         pc = {alnum_key(c) for c in json.loads(r["product_codes"] or "[]")}
+        # an index / ToC page (e.g. a DoP's language list) names no code itself: it inherits its document's code
+        if code_keys and not pc and r["doc_type"] in TITLE_CODE_TYPES:
+            tk = alnum_key((r["doc_title"] or "").split(" ")[0])
+            pc = {k for k in code_keys if k == tk}
         if code_keys and pc & code_keys:
             boost *= 1.5
         if r["doc_type"] == "product_sheet" and code_keys and not (pc & code_keys) and r["doc_title"]:

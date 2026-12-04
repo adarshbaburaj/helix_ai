@@ -27,6 +27,10 @@ dependencies = [
 [project.optional-dependencies]
 # Heavy, open-weights retrieval/parsing models. Installed with: uv sync --extra ml
 ml = [
+    "joblib>=1.6.0",
+    "laya>=0.5.12",
+    "matplotlib>=3.11.2",
+    "scikit-learn>=1.9.1",
     "sentence-transformers>=3.0",
     "torch>=2.4",
 ]

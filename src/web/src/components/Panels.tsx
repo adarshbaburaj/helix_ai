@@ -59,6 +59,75 @@ export function AnswerCard({ r, onOpen, onAsk }: { r: AskResult; onOpen: (s: Sou
   );
 }
 
+const ST_STYLE: Record<string, string> = { passed: "text-emerald-700", failed: "text-red-700", "not assessed": "text-zinc-500" };
+const ST_SYM: Record<string, string> = { passed: "✓", failed: "✗", "not assessed": "○" };
+
+export function EvidenceRecord({ r }: { r: AskResult }) {
+  const [open, setOpen] = useState(false);
+  const e: any = (r as any).evidence_record;
+  if (!e || e.error) return null;
+  const download = () => {
+    const blob = new Blob([JSON.stringify(e, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `evidence_record_${e.created.replace(/[^0-9]/g, "")}.json`;
+    a.click();
+  };
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200">
+      <button className="w-full text-left px-4 py-2 text-sm font-semibold text-zinc-700 flex gap-2" onClick={() => setOpen(!open)}>
+        <span>{open ? "▾" : "▸"} Evidence record</span>
+        <span className="font-normal text-zinc-500 text-xs mt-0.5">
+          {e.sources.length} source{e.sources.length === 1 ? "" : "s"} · {e.summary.passed} checks passed · {e.summary.failed} failed · {e.summary["not assessed"]} not assessed · {e.path} · {e.latency_s} s
+        </span>
+      </button>
+      {open && (
+        <div className="px-4 pb-4 text-xs flex flex-col gap-3">
+          <div className="text-zinc-500 italic">{e.kind}</div>
+          <table className="w-full">
+            <thead>
+              <tr className="text-left text-zinc-500">
+                <th className="pr-2">Document</th>
+                <th className="pr-2">Version / date</th>
+                <th className="pr-2">Page</th>
+                <th>Supporting text</th>
+              </tr>
+            </thead>
+            <tbody>
+              {e.sources.map((s: any, i: number) => (
+                <tr key={i} className="border-t border-zinc-100 align-top">
+                  <td className="pr-2 py-1">
+                    {s.document}
+                    {s.superseded && <span className="ml-1 text-red-700">(superseded)</span>}
+                    <div className="text-zinc-400">{s.doc_type?.replace("_", " ")} · {s.assignment}</div>
+                  </td>
+                  <td className="pr-2">{[s.version, s.date].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className="pr-2">{s.page ?? "—"}</td>
+                  <td className="mono text-[11px]">{s.supporting_text}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div>
+            {e.checks.map((c: any, i: number) => (
+              <div key={i} className={ST_STYLE[c.status]}>
+                {ST_SYM[c.status]} {c.check}
+                {c.why && <span className="text-zinc-400"> · {c.why}</span>}
+              </div>
+            ))}
+          </div>
+          <div className="mono text-zinc-500">
+            model {e.model} · path {e.path} · {e.latency_s} s · {e.created}
+          </div>
+          <button onClick={download} className="self-start px-2 py-1 rounded border border-zinc-300 hover:bg-zinc-50">
+            download record (JSON)
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Trace({ r }: { r: AskResult }) {
   const [open, setOpen] = useState(false);
   return (

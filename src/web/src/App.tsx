@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ask, askMultimodal, AskResult, getJSON, setOffline } from "./api";
 import SourceViewer, { SourceRef } from "./components/SourceViewer";
 import VizPanel from "./components/Viz";
-import { AnswerCard, Copilot, EvalTab, Session, Trace } from "./components/Panels";
+import { AnswerCard, Copilot, EvalTab, EvidenceRecord, Session, Trace } from "./components/Panels";
 
 const TABS = ["Ask", "Selection copilot", "Evaluation", "Glasses session"] as const;
 type Tab = (typeof TABS)[number];
@@ -234,6 +234,7 @@ export default function App() {
                     <SourceViewer refs={refs} active={active} setActive={setActive} />
                   </div>
                 </div>
+                <EvidenceRecord r={res} />
                 <Trace r={res} />
               </>
             )}

@@ -14,6 +14,7 @@ from ..config import settings
 from ..index import search as S
 from . import answer as A
 from . import cite as C
+from . import record as REC
 from . import facts as F
 from . import render as R
 from . import templates as TPL
@@ -321,7 +322,12 @@ def _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, 
     except Exception as e:  # noqa: BLE001
         vdata = {"error": repr(e)[:200]}
     T["t_total"] = time.perf_counter() - t0
+    try:
+        evrec = REC.build(question, ans, citations, v, model, trace, T, ro.intent, repairs)
+    except Exception as e:  # noqa: BLE001  (a record failure must never block the answer)
+        evrec = {"error": repr(e)[:200]}
     return {
+        "evidence_record": evrec,
         "question": question, "lang": lang, "outcome": outcome, "answer": ans.get("answer", ""),
         "text": text, "voice": R.voice_line(ans.get("answer", ""), lang), "citations": citations,
         "confidence": conf, "confidence_label": R.LABELS[lang][conf] if lang in R.LABELS else conf,

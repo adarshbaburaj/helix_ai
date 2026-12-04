@@ -37,7 +37,11 @@ docker compose up --build
 # 3. evaluate / answer the final question set
 uv run python -m helix_ai.eval.run_eval --split dev          # dev = training 10 + extra 10, Apertus judge
 uv run python -m helix_ai.eval.synth && uv run python -m helix_ai.eval.run_eval --split synthetic --no-judge
-uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_team.xlsx
+uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_team.xlsx --concurrency 3
+#   → sheet "Answers" (what SFS scores) + sheet "Timing" (per-question time breakdown and answer path)
+
+# 4. optional: reflex router data (R1 questions + R2 Apertus-70B teacher labels), resumable, into data/reflex/
+uv run python -m helix_ai.reflex.build --stages r1,r2 --concurrency 2
 ```
 
 ## 🎯 The Challenge

@@ -1,6 +1,6 @@
 # Hack Apertus Basel — Challenge Partner: SFS
 
-`team name`
+**Team tiktik** — Adarsh Baburaj, Joel
 
 Template repository for [Hack Apertus](https://hackapertus.ch/) submissions.
 Every project keeps the same layout, so organizers and judges find the same

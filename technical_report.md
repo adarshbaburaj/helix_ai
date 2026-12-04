@@ -1,11 +1,11 @@
-# Technical report — `helix_ai`, `team name`
+# Technical report — `helix_ai`, tiktik
 
 A deeper write-up than the README: what we built, how it works, and what the numbers say.
 
 - **Challenge partner:** SFS
 - **Challenge:** SFS Product Knowledge Assistant - Trusted answers from technical product documentation
 - **Event:** On-site Basel
-- **Team:** `team name` — `member`, `member`
+- **Team:** tiktik — Adarsh Baburaj, Joel
 - **Demo:** `link to video`
 
 ## 1. Summary

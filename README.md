@@ -48,6 +48,7 @@ Without `data/raw` the container still starts and `/api/health` answers with `"i
 cp .env.example .env                                         # fill LLM_API_KEY
 uv sync --extra ml
 uv run python scripts/smoke_gateway.py                       # checks the gateway, tells you LLM_JSON_MODE
+uv run python -m helix_ai.preflight                          # end-to-end readiness check, exit 1 on FAIL (--no-llm: skip LLM)
 
 uv run python -m helix_ai.ingest.parse                       # build once; all output goes to data/ (gitignored)
 uv run python -m helix_ai.registry.extract
@@ -78,10 +79,15 @@ docker compose run --rm helix python -m helix_ai.eval.batch \
 uv run python -m helix_ai.eval.run_eval --split dev          # dev = training 10 + extra 10, Apertus-70B judge
 uv run python -m helix_ai.eval.synth && uv run python -m helix_ai.eval.run_eval --split synthetic --no-judge
 uv run python -m helix_ai.eval.bench_routing                 # routed vs 70B-only vs 8B-only
+uv run python -m helix_ai.eval.ladder                        # → outputs/ladder.json, shown on the dashboard's Evaluation tab
 uv run pytest -q
 ```
 
-Configuration: every environment variable is listed with a comment in [.env.example](.env.example).
+Configuration: every environment variable is listed with a comment in [.env.example](.env.example). Required:
+`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_NAME` (70B), `LLM_FAST_NAME` (8B). Optional: a second Apertus endpoint
+(`LLM_FALLBACK_*`, `LLM_DOWN_S`), `HELIX_OFFLINE=1` (no LLM calls; registry, templates and safety checks still answer),
+`TTS_PROVIDER` (default `none`), and tuning flags (`LLM_JSON_MODE`, timeouts, `HELIX_ROUTING`, `HELIX_TEMPLATES`,
+`LLM_CACHE_READ`, `HELIX_CITE_DETERMINISTIC`).
 
 ## 🎯 The Challenge
 

@@ -21,11 +21,12 @@ from ..index import search as S
 from . import judge as J
 from .run_eval import eval_one, load_split
 
-CONFIGS = ["routed", "main_only", "fast_only"]
+CONFIGS = ["routed", "routed_no_templates", "main_only", "fast_only"]
 
 
 def run_config(cfg: str, items: list[dict], use_judge: bool, workers: int) -> dict:
-    pipeline.ROUTING = cfg
+    pipeline.TEMPLATES = cfg == "routed"  # deterministic template answers only in the full routed config
+    pipeline.ROUTING = "routed" if cfg.startswith("routed") else cfg
     with ThreadPoolExecutor(max_workers=workers) as ex:
         rows = list(ex.map(lambda it: eval_one(it, use_judge), items))
     s = J.summarise(rows)
@@ -35,7 +36,8 @@ def run_config(cfg: str, items: list[dict], use_judge: bool, workers: int) -> di
             "must_have_recall": s["must_have_recall"], "must_not_violations": s["must_not_violations"],
             "latency_p50_s": s["latency_p50_s"], "latency_p95_s": s["latency_p95_s"],
             "llm_p50_s": round(llm_t[len(llm_t) // 2], 2) if llm_t else None,
-            "errors": sum(1 for r in rows if r.get("bot_outcome") == "error")}
+            "errors": sum(1 for r in rows if r.get("bot_outcome") == "error"),
+            "no_llm_share": s["no_llm_share"], "timeouts_70b": s["llm_timeouts_70b"]}
 
 
 def pareto_svg(res: list[dict], key: str) -> str:
@@ -87,13 +89,13 @@ def main() -> None:
     (out / f"bench_routing_{run}.svg").write_text(pareto_svg(res, key))
     L = [f"# Routing benchmark {run}", "", f"splits: {a.splits}, n = {len(items)}, LLM cache reads off, "
          f"models: main {settings.llm_name}, fast {settings.llm_fast_name}", "",
-         "| config | outcome acc. (95% CI) | correctness | must-have | must-not | p50 s | p95 s | LLM p50 s | errors |",
-         "|---|---|---|---|---|---|---|---|---|"]
+         "| config | outcome acc. (95% CI) | correctness | must-have | must-not | p50 s | p95 s | LLM p50 s | no-LLM share | 70B timeouts | errors |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in res:
         acc = "n/a" if r["outcome_accuracy"] is None else f"{r['outcome_accuracy']:.0%} ({r['outcome_ci95'][0]:.0%}–{r['outcome_ci95'][1]:.0%})"
         L.append(f"| {r['config']} | {acc} | {r['correctness_mean'] if r['correctness_mean'] is not None else '-'} | "
                  f"{r['must_have_recall']} | {r['must_not_violations']} | {r['latency_p50_s']} | {r['latency_p95_s']} | "
-                 f"{r['llm_p50_s']} | {r['errors']} |")
+                 f"{r['llm_p50_s']} | {r['no_llm_share']:.0%} | {r['timeouts_70b']} | {r['errors']} |")
     L += ["", f"![pareto](bench_routing_{run}.svg)"]
     (out / f"bench_routing_{run}.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))

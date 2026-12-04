@@ -1,0 +1,454 @@
+"""Deterministic answer path: registry lookups and policy refusals rendered from templates (DE/EN/FR/IT), no LLM call.
+
+Used only when the router intent is certain (see `certain`); every value comes from a registry fact that carries its
+own src_doc + src_page, and the verifier still checks the rendered text. Anything else keeps the Apertus path.
+"""
+from __future__ import annotations
+
+import re
+
+from ..registry import tools as T
+from . import facts as F
+from .router import BUILDUP, COMBINE_Q, COMPARE, DESIGN, INSTALL, LENGTH_Q, MATNO_Q, PREDRILL, PULLT, SAME_MAT
+
+TEMPLATE_INTENTS = {"policy:price", "policy:ean", "policy:design", "policy:commercial", "out_of_scope", "false_premise",
+                    "lookup_matno", "lookup", "not_intended", "by_substrate", "pullthrough"}
+
+PU_Q = re.compile(r"(verpackung|vpe|\bve\b|packing|packaging|\bpu\b|stück|pieces|conditionnement|confezion|quantit)", re.I)
+# a second, different ask in the same question → the template would answer only half of it
+WHY_Q = re.compile(r"(warum|weshalb|wieso|\bwhy\b|pourquoi|perché|\bhow\b|\bwie\b(?! lang)|comment|\bcome\b|empfehl|recommend|"
+                   r"conseill|consigli|sollte|should|unterschied|difference|alternativ)", re.I)
+
+SUB = {
+    "de": {"steel": "Stahl", "timber": "Holz", "concrete": "Beton", "aerated_concrete": "Porenbeton",
+           "critical": "kritische Untergründe (Aluminium/Magnesium)", "any": "alle Untergründe"},
+    "en": {"steel": "steel", "timber": "timber", "concrete": "structural concrete", "aerated_concrete": "aerated concrete",
+           "critical": "critical substrates (aluminium/magnesium)", "any": "all substrates"},
+    "fr": {"steel": "acier", "timber": "bois", "concrete": "béton", "aerated_concrete": "béton cellulaire",
+           "critical": "supports critiques (aluminium/magnésium)", "any": "tous les supports"},
+    "it": {"steel": "acciaio", "timber": "legno", "concrete": "calcestruzzo", "aerated_concrete": "calcestruzzo cellulare",
+           "critical": "supporti critici (alluminio/magnesio)", "any": "tutti i supporti"},
+}
+FAM = {
+    "de": {"fastener": "Befestiger", "sleeve": "Tülle", "stress_plate": "Lastverteilteller", "tool": "Werkzeug", "system": "System"},
+    "en": {"fastener": "fastener", "sleeve": "sleeve", "stress_plate": "stress plate", "tool": "tool", "system": "system"},
+    "fr": {"fastener": "fixation", "sleeve": "douille", "stress_plate": "plaquette de répartition", "tool": "outil", "system": "système"},
+    "it": {"fastener": "fissaggio", "sleeve": "tassello", "stress_plate": "piastra di ripartizione", "tool": "utensile", "system": "sistema"},
+}
+W = {  # small vocabulary
+    "de": {"matno": "Mat.-Nr.", "artno": "Art.-Nr.", "pu": "VPE {n} Stk.", "len": "Länge {l} mm", "and": "und", "p": "S."},
+    "en": {"matno": "material no.", "artno": "article no.", "pu": "PU {n} pcs", "len": "length {l} mm", "and": "and", "p": "p."},
+    "fr": {"matno": "n° de matériel", "artno": "n° d'article", "pu": "conditionnement {n} pces", "len": "longueur {l} mm",
+           "and": "et", "p": "p."},
+    "it": {"matno": "n. materiale", "artno": "n. articolo", "pu": "confezione {n} pz", "len": "lunghezza {l} mm", "and": "e", "p": "p."},
+}
+
+POLICY = {
+    "policy:price": {
+        "de": "Preise sind in den technischen SFS-Unterlagen (Produktdatenblätter, Kataloge, Leistungserklärungen) nicht enthalten. "
+              "Aktuelle Preise erhalten Sie über den SFS-Webshop, SAP oder den SFS-Innendienst.",
+        "en": "Prices are not contained in the SFS technical documents (product sheets, catalogues, declarations of performance). "
+              "Current prices are available via the SFS web shop, SAP or the SFS internal sales team.",
+        "fr": "Les prix ne figurent pas dans la documentation technique SFS (fiches produit, catalogues, déclarations de performance). "
+              "Les prix actuels sont disponibles via la boutique en ligne SFS, SAP ou le service commercial interne SFS.",
+        "it": "I prezzi non sono contenuti nella documentazione tecnica SFS (schede prodotto, cataloghi, dichiarazioni di prestazione). "
+              "I prezzi attuali sono disponibili tramite il web shop SFS, SAP o il servizio vendite interno SFS.",
+    },
+    "policy:ean": {
+        "de": "Die Unterlagen enthalten die SFS-Materialnummern, aber keine EAN/GTIN. Die EAN/GTIN erhalten Sie über den SFS-Webshop oder SAP.",
+        "en": "The documents list SFS material numbers but no EAN/GTIN codes. EAN/GTIN codes are available via the SFS web shop or SAP.",
+        "fr": "Les documents indiquent les numéros de matériel SFS, mais aucun code EAN/GTIN. Les codes EAN/GTIN sont disponibles "
+              "via la boutique en ligne SFS ou SAP.",
+        "it": "I documenti riportano i numeri materiale SFS, ma nessun codice EAN/GTIN. I codici EAN/GTIN sono disponibili "
+              "tramite il web shop SFS o SAP.",
+    },
+    "policy:design": {
+        "de": "Die Windsogbemessung und die Berechnung der Befestigeranzahl sind nicht Teil der technischen Unterlagen. "
+              "Dafür gibt es den SFS Roof Calculator bzw. den Windlast-Berechnungsservice von SFS.",
+        "en": "Wind-load (wind suction) design and the calculation of the number of fasteners are not part of the technical documents. "
+              "Use the SFS Roof Calculator or the SFS wind-load calculation service.",
+        "fr": "Le dimensionnement au vent (succion) et le calcul du nombre de fixations ne font pas partie de la documentation technique. "
+              "Utilisez le SFS Roof Calculator ou le service de calcul des charges de vent de SFS.",
+        "it": "Il dimensionamento al vento (depressione) e il calcolo del numero di fissaggi non fanno parte della documentazione tecnica. "
+              "Utilizzare il SFS Roof Calculator o il servizio di calcolo dei carichi del vento di SFS.",
+    },
+    "policy:commercial": {
+        "de": "Lieferzeiten, Lagerbestände und Verfügbarkeit sind in den technischen Unterlagen nicht enthalten. "
+              "Sie erhalten diese Angaben über den SFS-Webshop, SAP oder den SFS-Verkauf.",
+        "en": "Delivery times, stock levels and availability are not contained in the technical documents. "
+              "They are available via the SFS web shop, SAP or the SFS sales team.",
+        "fr": "Les délais de livraison, les stocks et la disponibilité ne figurent pas dans la documentation technique. "
+              "Ces informations sont disponibles via la boutique en ligne SFS, SAP ou le service commercial SFS.",
+        "it": "Tempi di consegna, giacenze e disponibilità non sono contenuti nella documentazione tecnica. "
+              "Queste informazioni sono disponibili tramite il web shop SFS, SAP o il servizio vendite SFS.",
+    },
+    "out_of_scope": {
+        "de": "Diese Frage liegt ausserhalb der dokumentierten SFS-Flachdachbefestigung. Das dokumentierte SFS-Sortiment umfasst "
+              "Befestiger, Tüllen, Lastverteilteller sowie Setzgeräte und Zubehör; Dämmplatten und Abdichtungsbahnen gehören nicht dazu.",
+        "en": "This question is outside the documented SFS flat-roof fastening range. The documented SFS range covers fasteners, "
+              "sleeves, stress plates and installation tools/accessories; insulation boards and waterproofing membranes are not part of it.",
+        "fr": "Cette question sort du cadre de la documentation SFS sur la fixation des toitures plates. La gamme SFS documentée comprend "
+              "des fixations, des douilles, des plaquettes de répartition ainsi que des outils et accessoires ; les panneaux isolants "
+              "et les membranes d'étanchéité n'en font pas partie.",
+        "it": "Questa domanda esula dalla documentazione SFS sul fissaggio dei tetti piani. La gamma SFS documentata comprende "
+              "fissaggi, tasselli, piastre di ripartizione e utensili/accessori; pannelli isolanti e membrane impermeabilizzanti "
+              "non ne fanno parte.",
+    },
+}
+
+MATNO_HINT = {"de": "Die {matno} der {item} ist {m} ({pu}); damit finden Sie den Artikel im Webshop bzw. in SAP.",
+              "en": "The {matno} of {item} is {m} ({pu}); use it to find the item in the web shop or SAP.",
+              "fr": "Le {matno} de {item} est {m} ({pu}) ; il permet de retrouver l'article dans la boutique en ligne ou SAP.",
+              "it": "Il {matno} di {item} è {m} ({pu}); con questo numero trovate l'articolo nel web shop o in SAP."}
+
+
+def _len(x) -> str:
+    return F._fmt_len(x)
+
+
+def _join(xs: list[str], lang: str) -> str:
+    xs = list(xs)
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + f" {W[lang]['and']} " + xs[-1]
+
+
+def _fact(fb, pred) -> dict | None:
+    return next((f for f in fb.items if pred(f["text"])), None)
+
+
+def certain(ro, question: str) -> bool:
+    """True when the rule router's intent fully determines the answer content."""
+    i, e = ro.intent, ro.ent
+    if i not in TEMPLATE_INTENTS:
+        return False
+    if len(question.split()) > 35:
+        return False
+    if i in ("policy:price", "policy:ean", "policy:commercial", "policy:design"):
+        return not (INSTALL.search(question) or COMPARE.search(question) or BUILDUP.search(question))
+    if i == "out_of_scope":
+        return True
+    others = [INSTALL, COMPARE, BUILDUP, COMBINE_Q, PREDRILL, SAME_MAT, DESIGN] + ([] if i == "pullthrough" else [PULLT])
+    if any(r.search(question) for r in others) or WHY_Q.search(question):
+        return False
+    if i == "false_premise":
+        return bool(e["missing_items"] or e["unknown_matnos"])
+    if i == "lookup_matno":
+        return bool(e["matnos"]) and not e["substrate"]
+    if i == "lookup":
+        if len(e["codes"]) != 1 or e["substrate"] or e["membrane"]:
+            return False
+        wanted = [m for m in e["mm_values"] if m >= 10]
+        return bool(e["items"] or wanted or LENGTH_Q.search(question)) and \
+            bool(MATNO_Q.search(question) or LENGTH_Q.search(question) or PU_Q.search(question))
+    if i == "not_intended":
+        return bool(e["codes"] and e["substrate"])
+    if i == "by_substrate":
+        return bool(e["substrate"])
+    if i == "pullthrough":
+        return bool(e["membrane"]) and any(v < 10 for v in e["mm_values"])
+    return False
+
+
+# ------------------------------------------------------------------ per-intent renderers → (sentences, fact ids)
+
+def _policy(ro, fb, lang):
+    s = [POLICY[ro.intent][lang]]
+    ids = []
+    if ro.intent in ("policy:price", "policy:ean", "policy:commercial"):
+        for it in ro.ent["items"]:
+            v = T.exists(it)["data"].get("variant")
+            if v:
+                f = _fact(fb, lambda t, v=v: t.startswith(f"{v['item']} has material no."))
+                s.append(MATNO_HINT[lang].format(matno=W[lang]["matno"], item=v["item"], m=v["mat_no"],
+                                                 pu=W[lang]["pu"].format(n=v["packing_unit"])))
+                ids += [f["id"]] if f else []
+    if ro.intent == "out_of_scope":
+        f = _fact(fb, lambda t: t.startswith("The System and Product Overview"))
+        ids += [f["id"]] if f else []
+    return s, ids, "no_answer"
+
+
+def _false_premise(ro, fb, lang):
+    s, ids = [], []
+    for m in ro.ent["missing_items"]:
+        d = T.exists(m["asked"])["data"]
+        if not d.get("code") or not d.get("longest"):
+            return None
+        hi = d["longest"]
+        near = [n for n in d.get("nearest", []) if n["item"] != hi["item"]]
+        L = W[lang]
+        a, c, mm = m["asked"], d["code"], _len(m["length_mm"])
+        s.append({"de": f"Eine {a} gibt es nicht: {mm} mm ist keine dokumentierte Länge der {c}.",
+                  "en": f"{a} does not exist: {mm} mm is not a documented length of {c}.",
+                  "fr": f"La {a} n'existe pas : {mm} mm n'est pas une longueur documentée de la {c}.",
+                  "it": f"La {a} non esiste: {mm} mm non è una lunghezza documentata della {c}."}[lang])
+        s.append({"de": f"Die längste Ausführung ist {hi['item']} mit {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])}).",
+                  "en": f"The longest version is {hi['item']}, {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])}).",
+                  "fr": f"La version la plus longue est la {hi['item']}, {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])}).",
+                  "it": f"La versione più lunga è la {hi['item']}, {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])})."}[lang])
+        if near and near[0]["length_mm"] < hi["length_mm"]:
+            n = near[0]
+            s.append({"de": f"Die nächstliegende dokumentierte Länge ist {n['item']} ({L['matno']} {n['mat_no']}).",
+                      "en": f"The nearest documented length is {n['item']} ({L['matno']} {n['mat_no']}).",
+                      "fr": f"La longueur documentée la plus proche est la {n['item']} ({L['matno']} {n['mat_no']}).",
+                      "it": f"La lunghezza documentata più vicina è la {n['item']} ({L['matno']} {n['mat_no']})."}[lang])
+        ids += [f["id"] for f in fb.items if f.get("doc_id") and f["kind"] == "registry"]
+    for mn in ro.ent["unknown_matnos"]:
+        s.append({"de": f"Die Nummer {mn} kommt in keiner Sortimentstabelle der Unterlagen vor (weder als Materialnummer im "
+                        f"Produktdatenblatt noch als Artikelnummer im Katalog). Bitte prüfen Sie die Nummer auf dem Etikett.",
+                  "en": f"The number {mn} does not appear in any product range table of the documents (neither as a product-sheet "
+                        f"material number nor as a catalogue article number). Please check the number on the label.",
+                  "fr": f"Le numéro {mn} ne figure dans aucun tableau de gamme des documents (ni comme numéro de matériel d'une fiche "
+                        f"produit ni comme numéro d'article d'un catalogue). Veuillez vérifier le numéro sur l'étiquette.",
+                  "it": f"Il numero {mn} non compare in nessuna tabella di gamma dei documenti (né come numero materiale di una scheda "
+                        f"prodotto né come numero articolo di un catalogo). Verificare il numero sull'etichetta."}[lang])
+    return (s, ids, "no_answer") if s else None
+
+
+def _desc(v: dict, lang: str) -> str:
+    p = T.q("SELECT family FROM product WHERE code=?", v["code"])
+    fam = FAM[lang].get(p[0]["family"], "") if p else ""
+    bits = [b for b in (fam, W[lang]["len"].format(l=_len(v["length_mm"])) if v.get("length_mm") else "",
+                        W[lang]["pu"].format(n=v["packing_unit"]) if v.get("packing_unit") else "") if b]
+    return ", ".join(bits)
+
+
+def _catalogue_sentence(c: dict, v: dict, lang: str, lead: bool) -> str:
+    L = W[lang]
+    if lead:
+        return {"de": f"Im {c['catalogue']} ({L['p']} {c['src_page']}) ist die {v['item']} unter der Art.-Nr. {c['number']} gelistet; "
+                      f"die Mat.-Nr. im Produktdatenblatt ist {v['mat_no']}.",
+                "en": f"In the {c['catalogue']} ({L['p']} {c['src_page']}) {v['item']} is listed under article no. {c['number']}; "
+                      f"the product-sheet material no. is {v['mat_no']}.",
+                "fr": f"Dans le {c['catalogue']} ({L['p']} {c['src_page']}), la {v['item']} figure sous le n° d'article {c['number']} ; "
+                      f"le n° de matériel de la fiche produit est {v['mat_no']}.",
+                "it": f"Nel {c['catalogue']} ({L['p']} {c['src_page']}) la {v['item']} è elencata con il n. articolo {c['number']}; "
+                      f"il n. materiale della scheda prodotto è {v['mat_no']}."}[lang]
+    return {"de": f"Im {c['catalogue']} ({L['p']} {c['src_page']}) ist sie unter der Katalog-Art.-Nr. {c['number']} aufgeführt.",
+            "en": f"The {c['catalogue']} ({L['p']} {c['src_page']}) lists it under catalogue article no. {c['number']}.",
+            "fr": f"Le {c['catalogue']} ({L['p']} {c['src_page']}) la répertorie sous le n° d'article catalogue {c['number']}.",
+            "it": f"Il {c['catalogue']} ({L['p']} {c['src_page']}) la riporta con il n. articolo di catalogo {c['number']}."}[lang]
+
+
+def _item_lines(v: dict, fb, lang: str, asked: str) -> tuple[list[str], list[str]]:
+    L = W[lang]
+    s, ids = [], []
+    f = _fact(fb, lambda t: t.startswith(f"{v['item']}") and "material no." in t)
+    ids += [f["id"]] if f else []
+    cats = [c for c in T.catalogue_numbers(v["item"]) if c["number"] != v["mat_no"] or asked == "catalogue"]
+    if asked == "catalogue" and cats:
+        c = cats[0]
+        s.append(_catalogue_sentence(c, v, lang, lead=True))
+        cf = _fact(fb, lambda t: t.startswith(f"In the catalogue {c['catalogue']}") and v["item"] in t)
+        ids += [cf["id"]] if cf else []
+        return s, ids
+    s.append({"de": f"{v['item']} hat die {L['matno']} {v['mat_no']} ({_desc(v, lang)}).",
+              "en": f"{v['item']} has {L['matno']} {v['mat_no']} ({_desc(v, lang)}).",
+              "fr": f"La {v['item']} a le {L['matno']} {v['mat_no']} ({_desc(v, lang)}).",
+              "it": f"La {v['item']} ha il {L['matno']} {v['mat_no']} ({_desc(v, lang)})."}[lang])
+    if asked == "unclear" and cats:
+        c = cats[0]
+        s.append(_catalogue_sentence(c, v, lang, lead=False))
+        cf = _fact(fb, lambda t: t.startswith(f"In the catalogue {c['catalogue']}") and v["item"] in t)
+        ids += [cf["id"]] if cf else []
+    return s, ids
+
+
+def _lookup(ro, fb, lang, question):
+    code = ro.ent["codes"][0]
+    vs = T.variants_raw(code)
+    if not vs:
+        return None
+    asked = F.number_type_asked(question)
+    lens = [v for v in vs if v["length_mm"] is not None]
+    wanted = [m for m in ro.ent["mm_values"] if m >= 10]
+    picked = [v for v in vs if v["item"] in ro.ent["items"]]
+    picked += [v for v in lens if v["length_mm"] in wanted and v not in picked]
+    if wanted and len(picked) < len(set(wanted)):
+        return None  # a wanted length that is not documented → LLM path / false premise
+    s, ids = [], []
+    want_range = bool(LENGTH_Q.search(question)) and not picked or bool(re.search(
+        r"(bis zu|welche längen|which lengths|lengths|längen|longueurs|lunghezze|range|sortiment|longest|längste|kürzeste|shortest)",
+        question, re.I))
+    if want_range and lens:
+        lo, hi = lens[0], lens[-1]
+        f = _fact(fb, lambda t: t.startswith(f"{code} is documented in"))
+        ids += [f["id"]] if f else []
+        s.append({"de": f"Die {code} gibt es in {len(lens)} Längen von {_len(lo['length_mm'])} mm ({lo['item']}) bis "
+                        f"{_len(hi['length_mm'])} mm ({hi['item']}).",
+                  "en": f"{code} is available in {len(lens)} lengths from {_len(lo['length_mm'])} mm ({lo['item']}) to "
+                        f"{_len(hi['length_mm'])} mm ({hi['item']}).",
+                  "fr": f"La {code} existe en {len(lens)} longueurs, de {_len(lo['length_mm'])} mm ({lo['item']}) à "
+                        f"{_len(hi['length_mm'])} mm ({hi['item']}).",
+                  "it": f"La {code} è disponibile in {len(lens)} lunghezze da {_len(lo['length_mm'])} mm ({lo['item']}) a "
+                        f"{_len(hi['length_mm'])} mm ({hi['item']})."}[lang])
+        groups = F._pu_groups(lens)
+        if groups:
+            pf = _fact(fb, lambda t: t.startswith(f"Packing units (PU) of {code}"))
+            ids += [pf["id"]] if pf else []
+            per = {"de": "für", "en": "for", "fr": "pour", "it": "per"}[lang]
+            gtxt = "; ".join(f"{W[lang]['pu'].format(n=g[2])} {per} " + (f"{_len(g[0])}–{_len(g[1])} mm" if g[0] != g[1] else f"{_len(g[0])} mm")
+                             for g in groups)
+            s.append({"de": f"Verpackungseinheiten: {gtxt}.", "en": f"Packing units: {gtxt}.",
+                      "fr": f"Conditionnements : {gtxt}.", "it": f"Confezioni: {gtxt}."}[lang])
+    for v in picked:
+        ss, ii = _item_lines(v, fb, lang, asked)
+        s += ss
+        ids += ii
+    if not s:
+        return None
+    return s, ids, "answer"
+
+
+def _lookup_matno(ro, fb, lang, question):
+    s, ids = [], []
+    L = W[lang]
+    for mn in ro.ent["matnos"]:
+        hits = T.lookup_matno(mn)["data"]
+        sheet_items = {h["item"] for h in hits if h["kind"] == "sheet_matno"}
+        for v in hits:
+            if v["kind"] == "sheet_matno":
+                f = _fact(fb, lambda t: t.startswith(f"Material no. {mn} (product-sheet") and v["item"] in t)
+                s.append({"de": f"Die Nummer {mn} ist die {L['matno']} der {v['item']} ({_desc(v, lang)}).",
+                          "en": f"Number {mn} is the {L['matno']} of {v['item']} ({_desc(v, lang)}).",
+                          "fr": f"Le numéro {mn} est le {L['matno']} de la {v['item']} ({_desc(v, lang)}).",
+                          "it": f"Il numero {mn} è il {L['matno']} della {v['item']} ({_desc(v, lang)})."}[lang])
+            elif v["item"] in sheet_items:
+                continue
+            else:
+                f = _fact(fb, lambda t: t.startswith(f"{mn} is the catalogue article no.") and v["item"] in t)
+                tail = {"de": f"; die {L['matno']} im Produktdatenblatt ist {v['mat_no']}",
+                        "en": f"; the product-sheet {L['matno']} is {v['mat_no']}",
+                        "fr": f" ; le {L['matno']} de la fiche produit est {v['mat_no']}",
+                        "it": f"; il {L['matno']} della scheda prodotto è {v['mat_no']}"}[lang] if v.get("mat_no") else ""
+                s.append({"de": f"Die Nummer {mn} ist die Katalog-Art.-Nr. der {v['item']} ({_desc(v, lang)}) im {v['catalogue']} "
+                                f"({L['p']} {v['num_page']}){tail}.",
+                          "en": f"Number {mn} is the catalogue article no. of {v['item']} ({_desc(v, lang)}) in the {v['catalogue']} "
+                                f"({L['p']} {v['num_page']}){tail}.",
+                          "fr": f"Le numéro {mn} est le n° d'article catalogue de la {v['item']} ({_desc(v, lang)}) dans le "
+                                f"{v['catalogue']} ({L['p']} {v['num_page']}){tail}.",
+                          "it": f"Il numero {mn} è il n. articolo di catalogo della {v['item']} ({_desc(v, lang)}) nel "
+                                f"{v['catalogue']} ({L['p']} {v['num_page']}){tail}."}[lang])
+            ids += [f["id"]] if f else []
+    return (s, ids, "answer") if s else None
+
+
+def _not_intended(ro, fb, lang):
+    c, sub = ro.ent["codes"][0], ro.ent["substrate"]
+    d = T.not_intended(c, sub)["data"]
+    if d.get("status") != "not_documented":
+        return None
+    S = SUB[lang]
+    alts = [a for a in d["alternatives"] if T.q("SELECT 1 FROM system_matrix WHERE fastener=? AND substrate=?", a, sub)] \
+        or d["alternatives"]
+    docs = _join([S.get(x, x) for x in d["documented_substrates"]], lang)
+    s = [{"de": f"Nein. Die {c} ist nicht für {S.get(sub, sub)} vorgesehen; dokumentierte Untergründe sind {docs}.",
+          "en": f"No. {c} is not intended for {S.get(sub, sub)}; its documented substrates are {docs}.",
+          "fr": f"Non. La {c} n'est pas prévue pour le support {S.get(sub, sub)} ; les supports documentés sont : {docs}.",
+          "it": f"No. La {c} non è prevista per {S.get(sub, sub)}; i supporti documentati sono {docs}."}[lang]]
+    if alts:
+        s.append({"de": f"Für {S.get(sub, sub)} sind in der System- und Produktübersicht folgende Befestiger dokumentiert: {', '.join(alts)}.",
+                  "en": f"Fasteners documented for {S.get(sub, sub)} in the System and Product Overview: {', '.join(alts)}.",
+                  "fr": f"Fixations documentées pour {S.get(sub, sub)} dans la vue d'ensemble des systèmes et produits : {', '.join(alts)}.",
+                  "it": f"Fissaggi documentati per {S.get(sub, sub)} nella panoramica sistemi e prodotti: {', '.join(alts)}."}[lang])
+    s.append({"de": f"Werte (z. B. Auszugswerte) der {c} in {S.get(sub, sub)} sind nicht dokumentiert.",
+              "en": f"No values (e.g. pull-out values) for {c} in {S.get(sub, sub)} are documented.",
+              "fr": f"Aucune valeur (p. ex. valeur d'arrachement) de la {c} dans le support {S.get(sub, sub)} n'est documentée.",
+              "it": f"Non sono documentati valori (ad es. valori di estrazione) della {c} in {S.get(sub, sub)}."}[lang])
+    ids = [f["id"] for f in fb.items if f.get("doc_id")]
+    return s, ids, "no_answer"
+
+
+def _by_substrate(ro, fb, lang):
+    sub = ro.ent["substrate"]
+    d = T.by_substrate(sub)["data"]["by_source"]
+    ov, ps = d["overview"], [c for c in d["product_sheet"] if c not in d["overview"]]
+    if not (ov or ps):
+        return None
+    S = SUB[lang][sub]
+    s = []
+    if ov:
+        s.append({"de": f"Für {S} sind in der System- und Produktübersicht folgende Befestiger dokumentiert: {', '.join(ov)}.",
+                  "en": f"Fasteners documented for {S} in the System and Product Overview: {', '.join(ov)}.",
+                  "fr": f"Fixations documentées pour {S} dans la vue d'ensemble des systèmes et produits : {', '.join(ov)}.",
+                  "it": f"Fissaggi documentati per {S} nella panoramica sistemi e prodotti: {', '.join(ov)}."}[lang])
+    if ps:
+        s.append({"de": f"Weitere Produkte, deren Produktdatenblatt {S} als Untergrund nennt: {', '.join(ps)}.",
+                  "en": f"Further products whose product sheets list {S} as substrate: {', '.join(ps)}.",
+                  "fr": f"Autres produits dont la fiche produit mentionne le support {S} : {', '.join(ps)}.",
+                  "it": f"Altri prodotti la cui scheda prodotto indica {S} come supporto: {', '.join(ps)}."}[lang])
+    s.append({"de": "Die Liste umfasst die Produktdatenblätter und die Übersicht im Dokumentenbestand, nicht zwingend das gesamte Verkaufssortiment.",
+              "en": "The list covers the product sheets and the overview in the document set and may not be the complete sales range.",
+              "fr": "La liste couvre les fiches produit et la vue d'ensemble de la documentation et peut ne pas représenter toute la gamme de vente.",
+              "it": "L'elenco comprende le schede prodotto e la panoramica della documentazione e potrebbe non essere l'intera gamma di vendita."}[lang])
+    ids = [f["id"] for f in fb.items if f.get("doc_id")]
+    return s, ids, "answer"
+
+
+def _pullthrough(ro, fb, lang):
+    mt = ro.ent["membrane"]
+    th = next((v for v in ro.ent["mm_values"] if v < 10), None)
+    d = T.pullthrough(mt, th)["data"]
+    ids = [f["id"] for f in fb.items if f.get("doc_id")]
+    if d["tested"]:
+        rows = d["rows"]
+        vals = "; ".join(f"{r['membrane_product']} ({r['oem']}): {round(r['design_value_n'])} N / {round(r['limited_value_n'])} N"
+                         for r in rows[:6])
+        s = [{"de": f"isoweld-Durchzugswerte für {mt}-Bahnen mit {_len(th)} mm sind für {len(rows)} Produkte dokumentiert "
+                    f"(Bemessungswert / begrenzter Bemessungswert): {vals}.",
+              "en": f"isoweld pull-through values for {mt} membranes of {_len(th)} mm are documented for {len(rows)} products "
+                    f"(design value / limited design value): {vals}.",
+              "fr": f"Les valeurs de déboutonnage isoweld pour les membranes {mt} de {_len(th)} mm sont documentées pour {len(rows)} produits "
+                    f"(valeur de calcul / valeur de calcul limitée) : {vals}.",
+              "it": f"I valori di strappo isoweld per membrane {mt} da {_len(th)} mm sono documentati per {len(rows)} prodotti "
+                    f"(valore di progetto / valore di progetto limitato): {vals}."}[lang],
+             {"de": "Die Werte im Roof Calculator können von dieser Tabelle abweichen; für die Bemessung gelten die Werte des Roof Calculators.",
+              "en": "The design values in the Roof Calculator can differ from this table; the Roof Calculator values are the ones to use for design.",
+              "fr": "Les valeurs du Roof Calculator peuvent différer de ce tableau ; ce sont elles qui font foi pour le dimensionnement.",
+              "it": "I valori del Roof Calculator possono differire da questa tabella; per il dimensionamento valgono quelli del Roof Calculator."}[lang]]
+        return s, ids, "answer"
+    tested = " / ".join(_len(x) for x in d["tested_thicknesses_mm"])
+    if not tested:
+        return None
+    s = [{"de": f"Die isoweld-Durchzugstabelle enthält keine {mt}-Bahn mit {_len(th)} mm Dicke; {mt}-Bahnen wurden nur in {tested} mm geprüft.",
+          "en": f"The isoweld pull-through table contains no {mt} membrane of {_len(th)} mm; {mt} membranes were tested in {tested} mm only.",
+          "fr": f"Le tableau de déboutonnage isoweld ne contient aucune membrane {mt} de {_len(th)} mm ; les membranes {mt} n'ont été testées "
+                f"qu'en {tested} mm.",
+          "it": f"La tabella di strappo isoweld non contiene membrane {mt} da {_len(th)} mm; le membrane {mt} sono state provate solo "
+                f"in {tested} mm."}[lang],
+         {"de": "Ein Wert darf nicht extrapoliert werden; ein Durchzugstest für die konkrete Bahn kann bei SFS angefragt werden.",
+          "en": "Do not extrapolate a value; a pull-through test for the specific membrane can be requested from SFS.",
+          "fr": "Aucune valeur ne doit être extrapolée ; un essai de déboutonnage pour la membrane concernée peut être demandé à SFS.",
+          "it": "Non estrapolare alcun valore; una prova di strappo per la membrana specifica può essere richiesta a SFS."}[lang]]
+    return s, ids, "no_answer"
+
+
+def render(ro, fb, question: str) -> dict | None:
+    """Template answer in the ask()/LLM answer format, or None (→ LLM path)."""
+    if not certain(ro, question):
+        return None
+    lang = ro.lang if ro.lang in W else "en"
+    i = ro.intent
+    if i.startswith("policy:") or i == "out_of_scope":
+        out = _policy(ro, fb, lang)
+    elif i == "false_premise":
+        out = _false_premise(ro, fb, lang)
+    elif i == "lookup":
+        out = _lookup(ro, fb, lang, question)
+    elif i == "lookup_matno":
+        out = _lookup_matno(ro, fb, lang, question)
+    elif i == "not_intended":
+        out = _not_intended(ro, fb, lang)
+    elif i == "by_substrate":
+        out = _by_substrate(ro, fb, lang)
+    elif i == "pullthrough":
+        out = _pullthrough(ro, fb, lang)
+    else:
+        out = None
+    if not out:
+        return None
+    sents, ids, outcome = out
+    by_id = {f["id"]: f for f in fb.items}
+    claims = [{"text": by_id[x]["text"], "evidence_id": x, "quote": (by_id[x].get("quote") or "")[:60]}
+              for x in dict.fromkeys(ids) if x in by_id]
+    return {"outcome": outcome, "answer": " ".join(sents), "claims": claims, "follow_up_question": "",
+            "confidence": "high", "_template": True}

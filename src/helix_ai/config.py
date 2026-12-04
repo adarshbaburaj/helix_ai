@@ -31,6 +31,7 @@ class Settings:
     # json_schema | json_object | prompt. Set by the smoke test result; json_schema is the target.
     llm_json_mode: str = field(default_factory=lambda: _env("LLM_JSON_MODE", "json_schema"))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "120")))
+    llm_main_timeout_s: float = field(default_factory=lambda: float(_env("LLM_MAIN_TIMEOUT_S", "25")))  # hard cap on 70B calls
 
     # Vision (defaults to the Apertus endpoint)
     vision_base_url: str = field(default_factory=lambda: (_env("VISION_BASE_URL") or _env("LLM_BASE_URL")).rstrip("/"))

@@ -162,4 +162,6 @@ def summarise(rows: list[dict[str, Any]]) -> dict:
         "latency_p95_s": round(p(0.95), 2) if lat else None,
         "verifier_claims_dropped": sum(r.get("claims_dropped", 0) for r in rows),
         "verifier_repairs": sum(r.get("repairs", 0) for r in rows),
+        "no_llm_share": round(sum(1 for r in rows if r.get("no_llm")) / n, 2) if n else None,
+        "llm_timeouts_70b": sum(1 for r in rows if r.get("timeout")),
     }

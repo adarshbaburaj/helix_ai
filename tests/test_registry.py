@@ -145,6 +145,54 @@ def test_catalogue_number_routing_and_facts():
     assert F.number_type_asked("Katalognummer der BS-6,1×90?") == "catalogue"
     assert F.number_type_asked("Materialnummer der BS-6,1×90?") == "sheet"
     assert F.number_type_asked("Artikelnummer der BS-6,1×90?") == "unclear"
-    fb = F.build(route("Materialnummer der BS-6,1×90?"))
-    assert any("1747710" in f["text"] for f in fb.items)  # mentioned, sheet number first
+    assert not any("1747710" in f["text"] for f in F.build(route("Materialnummer der BS-6,1×90?")).items)  # sheet asked
+    fb = F.build(route("Artikelnummer der BS-6,1×90?"))
+    assert any("1747710" in f["text"] for f in fb.items)  # unclear: mentioned, sheet number first
     assert fb.items[[i for i, f in enumerate(fb.items) if "1747710" in f["text"]][0] - 1]["text"].startswith("BS-6,1×90: material no. 2155014")
+
+
+def test_templates_certain_and_render():
+    from helix_ai.engine import facts as F
+    from helix_ai.engine import templates as TP
+    from helix_ai.engine.router import route
+
+    def tpl(q):
+        ro = route(q)
+        return TP.render(ro, F.build(ro), q)
+
+    t = tpl("Bis zu welcher Länge gibt es die BS-6,1 und welche Materialnummer hat die 300 mm?")
+    assert t and "2156413" in t["answer"] and "35 mm" in t["answer"] and "VPE 500 Stk. für 80–300 mm" in t["answer"]
+    t = tpl("Bitte die Materialnummer für die BS-6,1×320.")
+    assert t["outcome"] == "no_answer" and "2156413" in t["answer"] and "320" in t["answer"]
+    t = tpl("Was ist 1747710?")
+    assert "1747710" in t["answer"] and "2155014" in t["answer"]
+    t = tpl("Quel est le numéro de matériel de la BS-6,1x90 ?")
+    assert "2155014" in t["answer"] and "1747710" not in t["answer"]  # sheet number asked: no catalogue mention
+    assert tpl("What is the EAN / GTIN for the BS-6,1x80?")["outcome"] == "no_answer"
+    # not certain → LLM path
+    assert tpl("Welche Drehzahl für die BS-6,1 in Stahl?") is None
+    assert tpl("Warum ist die BS-6,1×300 die längste Ausführung?") is None
+
+
+def test_llm_hard_deadline(monkeypatch):
+    import time
+
+    import httpx
+
+    from helix_ai import llm
+
+    class Slow:
+        def post(self, *a, timeout=None, **k):
+            time.sleep(min(timeout, 0.3))
+            raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(llm, "_http", lambda: Slow())
+    monkeypatch.setattr(llm, "READ_CACHE", False)
+    t0 = time.monotonic()
+    try:
+        llm.chat([{"role": "user", "content": "x"}], "m", use_cache=False, deadline=time.monotonic() + 0.5,
+                 base_url="https://gateway.keera.ch/api/v1", api_key="")
+        raise AssertionError("no timeout")
+    except llm.LLMTimeout:
+        pass
+    assert time.monotonic() - t0 < 1.5

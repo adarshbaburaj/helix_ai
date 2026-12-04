@@ -37,6 +37,10 @@ class LLMError(RuntimeError):
         self.body = body
 
 
+class LLMTimeout(LLMError):
+    """The call's hard deadline passed (pipeline falls back to the fast model)."""
+
+
 @dataclass
 class ChatResult:
     text: str
@@ -86,7 +90,9 @@ def chat(
     base_url: str | None = None,
     api_key: str | None = None,
     retries: int = 4,
+    deadline: float | None = None,
 ) -> ChatResult:
+    """deadline: absolute time.monotonic() after which the call is abandoned (LLMTimeout), retries included."""
     model = model or settings.llm_name
     base_url = (base_url or settings.llm_base_url).rstrip("/")
     api_key = api_key if api_key is not None else settings.llm_api_key
@@ -117,9 +123,18 @@ def chat(
     last_err: Exception | None = None
     for attempt in range(retries):
         t0 = time.perf_counter()
+        timeout = settings.llm_timeout_s
+        if deadline is not None:
+            timeout = min(timeout, deadline - time.monotonic())
+            if timeout <= 0.2:
+                raise LLMTimeout(f"deadline passed before attempt {attempt + 1} ({model})")
         try:
-            r = _http().post(f"{base_url}/chat/completions", json=payload, headers=headers)
-        except (httpx.TimeoutException, httpx.TransportError) as e:
+            r = _http().post(f"{base_url}/chat/completions", json=payload, headers=headers, timeout=timeout)
+        except httpx.TimeoutException as e:
+            if deadline is not None and time.monotonic() >= deadline - 0.2:
+                raise LLMTimeout(f"hard timeout ({model}): {e!r}") from e
+            last_err = LLMError(f"transport error: {e!r}")
+        except httpx.TransportError as e:
             last_err = LLMError(f"transport error: {e!r}")
         else:
             latency = time.perf_counter() - t0
@@ -142,6 +157,8 @@ def chat(
             else:
                 raise LLMError(f"HTTP {r.status_code}: {body}", r.status_code, body)
         if attempt < retries - 1:
+            if deadline is not None and time.monotonic() + delay >= deadline:
+                raise LLMTimeout(f"deadline would pass during retry backoff ({model})") from last_err
             time.sleep(delay)
             delay = min(delay * 2, 16)
     raise last_err or LLMError("unknown LLM failure")

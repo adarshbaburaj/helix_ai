@@ -50,7 +50,9 @@ def eval_one(item: dict, use_judge: bool) -> dict:
            "t_total": (bot.get("timings") or {}).get("t_total", wall),
            "claims_dropped": (bot.get("verify") or {}).get("claims_dropped", 0),
            "repairs": (bot.get("verify") or {}).get("repairs", 0),
-           "route": (bot.get("route") or {}).get("intent")}
+           "route": (bot.get("route") or {}).get("intent"), "model": (bot.get("route") or {}).get("model"),
+           "no_llm": not ((bot.get("trace") or {}).get("llm_calls")) and bot.get("outcome") != "error",
+           "timeout": bool((bot.get("verify") or {}).get("timeout"))}
     if row["expected_outcome"]:
         row["outcome_ok"] = row["expected_outcome"] == row["bot_outcome"]
     row.update(J.source_checks(item, bot))

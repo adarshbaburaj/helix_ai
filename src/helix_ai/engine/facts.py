@@ -71,6 +71,8 @@ def number_type_asked(question: str) -> str:
 
 def catalogue_facts(fb: "FactBook", v: dict, asked: str) -> None:
     """Catalogue Art.-Nr. of an item, when it differs from the product-sheet Mat.-Nr. (or the catalogue was asked for)."""
+    if asked == "sheet":
+        return
     for c in T.catalogue_numbers(v["item"]):
         if c["number"] == v.get("mat_no") and asked != "catalogue":
             continue

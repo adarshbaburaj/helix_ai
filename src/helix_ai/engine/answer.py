@@ -58,14 +58,16 @@ def _evidence_block(facts: list[dict], pages: list[dict], max_chars: int = 11000
 
 
 def generate(question: str, lang: str, facts: list[dict], pages: list[dict], required_outcome: str | None,
-             model: str | None = None, extra_instruction: str = "", max_tokens: int = 900) -> tuple[dict, llm.ChatResult]:
+             model: str | None = None, extra_instruction: str = "", max_tokens: int = 900,
+             deadline: float | None = None) -> tuple[dict, llm.ChatResult]:
     sys_prompt = SYSTEM.format(lang_name=LANG_NAME.get(lang, "English"))
     user = (f"QUESTION: {question}\n"
             + (f"REQUIRED OUTCOME: {required_outcome}\n" if required_outcome else "")
             + (f"{extra_instruction}\n" if extra_instruction else "")
             + "\nEVIDENCE:\n" + _evidence_block(facts, pages))
     out, res = llm.chat_json([{"role": "system", "content": sys_prompt}, {"role": "user", "content": user}],
-                             ANSWER_SCHEMA, name="answer", model=model, max_tokens=max_tokens)
+                             ANSWER_SCHEMA, name="answer", model=model, max_tokens=max_tokens,
+                             deadline=deadline)
     if not isinstance(out, dict):
         raise llm.LLMError(f"answer is not an object: {json.dumps(out)[:200]}")
     out.setdefault("claims", [])
@@ -77,9 +79,9 @@ def generate(question: str, lang: str, facts: list[dict], pages: list[dict], req
 
 
 def repair(question: str, lang: str, facts: list[dict], pages: list[dict], previous: dict, violations: list[str],
-           required_outcome: str | None, model: str | None = None) -> tuple[dict, llm.ChatResult]:
+           required_outcome: str | None, model: str | None = None, deadline: float | None = None) -> tuple[dict, llm.ChatResult]:
     instr = ("Your previous answer failed automatic verification:\n- " + "\n- ".join(violations) +
              "\nPrevious answer: " + json.dumps({"answer": previous.get("answer"), "outcome": previous.get("outcome")}, ensure_ascii=False) +
              "\nRewrite it and fix every listed problem: numbers, codes and quotes that are not literally in the evidence must go; "
              "verified facts that the answer omits must be added (state each omitted item with its value).")
-    return generate(question, lang, facts, pages, required_outcome, model=model, extra_instruction=instr)
+    return generate(question, lang, facts, pages, required_outcome, model=model, extra_instruction=instr, deadline=deadline)

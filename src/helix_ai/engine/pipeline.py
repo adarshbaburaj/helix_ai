@@ -14,6 +14,7 @@ from ..index import search as S
 from . import answer as A
 from . import facts as F
 from . import render as R
+from . import templates as TPL
 from . import verify as V
 from .router import route
 
@@ -23,6 +24,7 @@ DETERMINISTIC = {"policy:price", "policy:ean", "policy:design", "policy:commerci
 NO_RETRIEVAL = {"predrill", "by_substrate", "policy:price", "policy:ean", "policy:design", "policy:commercial", "out_of_scope", "clarify",
                 "false_premise", "lookup_matno", "pullthrough"}
 ROUTING = os.environ.get("HELIX_ROUTING", "routed")  # routed | main_only | fast_only
+TEMPLATES = os.environ.get("HELIX_TEMPLATES", "1") != "0"  # deterministic answers for certain registry/policy intents
 
 
 _EID = re.compile(r"\s*\((?:siehe|see|vgl\.|cf\.|voir|vedi)?\s*\[?[re]\d+\]?(?:\s*(?:[/,;]|and|und|et|e)\s*\[?[re]\d+\]?)*\)"
@@ -132,6 +134,19 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
     fb = F.build(ro)
     T["t_registry"] = time.perf_counter() - t1
 
+    if TEMPLATES:
+        tpl = TPL.render(ro, fb, question)
+        if tpl is not None:
+            vt = V.check(tpl, fb.items, [], question, lang, None)  # same number/code checks as LLM answers
+            # template text is in the target language by construction (the detector misreads short IT/FR sentences)
+            vt["violations"] = [x for x in vt["violations"] if not x.startswith("answer language")]
+            vt["ok"] = not vt["violations"]
+            if vt["ok"]:
+                return _finish(question, lang, ro, fb, tpl, [], 1.0, T, t0, model="template",
+                               trace={"route": ro.as_dict(), "facts": fb.items, "evidence": [], "model": "template",
+                                      "llm_calls": []}, repairs=0, v=vt)
+            V.log(question, vt, "template_rejected")
+
     pages, top_score = [], 1.0
     t2 = time.perf_counter()
     fact_refs = [(f["doc_id"], f["page"]) for f in fb.items if f.get("doc_id") and f.get("page")]
@@ -156,13 +171,21 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
              "model": model, "llm_calls": []}
     t3 = time.perf_counter()
     repairs = 0
+
+    def deadline_for(m: str) -> float | None:  # hard cap on the slow main model; the 8B is fast
+        return time.monotonic() + settings.llm_main_timeout_s if m == settings.llm_name else None
+
     try:
         try:
+            ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=model, deadline=deadline_for(model))
+        except llm.LLMTimeout as e:  # 70B too slow → 8B; the verifier still checks it
+            trace["timeout"] = {"model": model, "error": str(e)[:200]}
+            model = settings.llm_fast_name
             ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=model)
         except llm.LLMError as e:
             if model != settings.llm_name and e.status in (400, 404, 422):  # fast model not available → main
                 model = settings.llm_name
-                ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=model)
+                ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=model, deadline=deadline_for(model))
             else:
                 raise
         trace["llm_calls"].append({"model": res.model, "latency_s": round(res.latency_s, 2), "cached": res.cached})
@@ -173,12 +196,17 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
         if not v["ok"]:
             repairs = 1
             rmodel = settings.llm_name  # escalate repairs to the main model
-            ans2, res2 = A.repair(question, lang, fb.items, pages, ans, v["violations"], fb.outcome, model=rmodel)
-            trace["llm_calls"].append({"model": res2.model, "latency_s": round(res2.latency_s, 2), "cached": res2.cached, "repair": True})
-            v2 = V.check(ans2, fb.items, pages, question, lang, ro.intent)
-            V.log(question, v2, "repair")
-            if v2["ok"] or V.severity(v2) < V.severity(v):
-                ans, v = ans2, v2
+            try:
+                ans2, res2 = A.repair(question, lang, fb.items, pages, ans, v["violations"], fb.outcome, model=rmodel,
+                                      deadline=deadline_for(rmodel))
+                trace["llm_calls"].append({"model": res2.model, "latency_s": round(res2.latency_s, 2), "cached": res2.cached,
+                                           "repair": True})
+                v2 = V.check(ans2, fb.items, pages, question, lang, ro.intent)
+                V.log(question, v2, "repair")
+                if v2["ok"] or V.severity(v2) < V.severity(v):
+                    ans, v = ans2, v2
+            except llm.LLMTimeout as e:  # keep the first answer, minus anything unsupported
+                trace["repair_timeout"] = str(e)[:200]
             if not v["ok"]:
                 ans = V.strip_offending(ans, v)
         T["t_verify"] = time.perf_counter() - t4
@@ -187,7 +215,10 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
         ans = _fallback_answer(fb, lang)
         v = {"ok": True, "violations": [], "claims_kept": ans["claims"], "claims_dropped": []}
         T["t_llm"] = time.perf_counter() - t3
+    return _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, repairs, v)
 
+
+def _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, repairs, v) -> dict:
     ans["answer"] = strip_evidence_ids(ans.get("answer") or "")
     outcome = ans.get("outcome", "answer")
     citations = _citations(v["claims_kept"], fb, pages, lang, outcome)
@@ -211,6 +242,7 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
         "viz": viz, "viz_data": vdata, "route": {"intent": ro.intent, "rule": ro.rule, "missing": ro.missing,
                                                  "entities": ro.ent, "model": model},
         "verify": {"ok": v["ok"], "violations": v["violations"], "claims_dropped": len(v["claims_dropped"]),
-                   "repairs": repairs, "fallback": bool(ans.get("_fallback"))},
+                   "repairs": repairs, "fallback": bool(ans.get("_fallback")), "template": bool(ans.get("_template")),
+                   "timeout": "timeout" in trace},
         "timings": {k: round(x, 3) for k, x in T.items()}, "trace": trace,
     }

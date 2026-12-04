@@ -1,0 +1,205 @@
+{
+  "run": "20261205_000913_test",
+  "split": "test",
+  "summary": {
+    "n": 5,
+    "outcome_accuracy": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0,
+      "ci95": [
+        0.57,
+        1.0
+      ]
+    },
+    "correct_2": {
+      "k": 3,
+      "n": 5,
+      "rate": 0.6,
+      "ci95": [
+        0.23,
+        0.88
+      ]
+    },
+    "correctness_mean": 1.4,
+    "must_have_recall": 0.67,
+    "must_not_violations": 0,
+    "src_doc_accuracy": {
+      "k": 4,
+      "n": 5,
+      "rate": 0.8,
+      "ci95": [
+        0.38,
+        0.96
+      ]
+    },
+    "src_page_accuracy": {
+      "k": 3,
+      "n": 5,
+      "rate": 0.6,
+      "ci95": [
+        0.23,
+        0.88
+      ]
+    },
+    "latency_p50_s": 0.04,
+    "latency_p95_s": 16.23,
+    "verifier_claims_dropped": 1,
+    "verifier_repairs": 0,
+    "no_llm_share": 0.6,
+    "llm_timeouts_70b": 0
+  },
+  "tag": "TEST run 1/2 (approved by user 2026-12-04), v9 + photo confirm, no changes based on it",
+  "rows": [
+    {
+      "id": "FS-007",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 16.229,
+      "claims_dropped": 1,
+      "repairs": 0,
+      "route": "open_question",
+      "model": "apertus-v1-5-70b",
+      "no_llm": false,
+      "timeout": false,
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": false,
+      "src_page_hit": false,
+      "gold_sources": [
+        {
+          "title": "Hardboard pre-drilling recommendations_Knauf_Aquapanel_en",
+          "page": 2
+        }
+      ],
+      "outcome_match_llm": false,
+      "must_have_hit": 1,
+      "must_have_total": 3,
+      "must_not_violated": false,
+      "correctness": 1,
+      "notes": "Bot answer correctly states the 15 mm minimum distance but omits the critical instructions about using a depth stop and not actuating the screwdriver while penetrating the decking. It also adds irrelevant information about renovations and additional layers, which is not in the golden answer.",
+      "correct2": false
+    },
+    {
+      "id": "FS-010",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 13.803,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "open_question",
+      "model": "apertus-v1-5-70b",
+      "no_llm": false,
+      "timeout": false,
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": false,
+      "gold_sources": [
+        {
+          "title": "BS-6,1_Declaration of Performance.pdf",
+          "page": 1
+        }
+      ],
+      "outcome_match_llm": false,
+      "must_have_hit": 0,
+      "must_have_total": 3,
+      "must_not_violated": false,
+      "correctness": 0,
+      "notes": "Bot answer is incorrect: it only mentions German and French, omitting the full list of 19 languages and the fact that they are in one PDF. It also fails to mention Italian on page 6.",
+      "correct2": false
+    },
+    {
+      "id": "FS-019",
+      "lang": "EN",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.016,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "policy:ean",
+      "model": "template",
+      "no_llm": true,
+      "timeout": false,
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1",
+          "page": 2
+        }
+      ],
+      "outcome_match_llm": true,
+      "must_have_hit": 3,
+      "must_have_total": 3,
+      "must_not_violated": false,
+      "correctness": 2,
+      "notes": "Bot correctly states no EAN/GTIN is provided, quotes the material number, and directs to web shop/SAP without inventing any EAN/GTIN.",
+      "correct2": true
+    },
+    {
+      "id": "FS-029",
+      "lang": "FR",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.036,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "pullthrough",
+      "model": "template",
+      "no_llm": true,
+      "timeout": false,
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "isoweld Pull-through Values.xlsx",
+          "page": null
+        }
+      ],
+      "outcome_match_llm": true,
+      "must_have_hit": 3,
+      "must_have_total": 3,
+      "must_not_violated": false,
+      "correctness": 2,
+      "notes": "Le bot répond exactement comme le golden answer : il indique l'absence de la membrane 2,0 mm, liste les épaisseurs testées, refuse d'extrapoler et propose de demander un essai. Aucun élément interdit n'est présent et aucune valeur inventée n'est donnée.",
+      "correct2": true
+    },
+    {
+      "id": "FS-038",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.043,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "false_premise",
+      "model": "template",
+      "no_llm": true,
+      "timeout": false,
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1",
+          "page": 2
+        }
+      ],
+      "outcome_match_llm": true,
+      "must_have_hit": 3,
+      "must_have_total": 3,
+      "must_not_violated": false,
+      "correctness": 2,
+      "notes": "Bot answer correctly states that BS-6,1×320 does not exist, specifies the longest documented length (300 mm) with the correct material number (2156413), and does not invent any non-existent data.",
+      "correct2": true
+    }
+  ]
+}

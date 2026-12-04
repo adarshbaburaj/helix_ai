@@ -67,8 +67,10 @@ def check(ans: dict, facts: list[dict], pages: list[dict], question: str, lang: 
             dropped.append({**c, "why": "quote not found verbatim"})
             continue
         kept.append(c)
-    if not (ans.get("answer") or "").strip():
-        violations.append("the answer text is empty: write the answer")
+    a_txt = (ans.get("answer") or "").strip()
+    if not a_txt or a_txt.lower().strip(" ._\"'") in ("answer", "no_answer", "no answer", "clarify") or (len(a_txt) < 15 and "?" not in a_txt):
+        # seen: the 8B put the outcome label ("no_answer") into the answer field
+        violations.append("the answer text is empty or only an outcome label: write the full answer sentence(s)")
     text = (ans.get("answer") or "") + " " + (ans.get("follow_up_question") or "")
     bad_nums = sorted(n for n in numbers_in(text) - ev["numbers"] - ev["q_numbers"] - TRIVIAL)
     if bad_nums:

@@ -126,7 +126,7 @@ def certain(ro, question: str) -> bool:
         return not (INSTALL.search(question) or COMPARE.search(question) or BUILDUP.search(question))
     if i == "out_of_scope":
         return True
-    others = [INSTALL, COMPARE, BUILDUP, COMBINE_Q, PREDRILL, SAME_MAT, DESIGN] + ([] if i == "pullthrough" else [PULLT])
+    others = [INSTALL, COMPARE, BUILDUP, COMBINE_Q, PREDRILL, SAME_MAT, DESIGN] + ([] if i in ("pullthrough", "not_intended") else [PULLT])
     if any(r.search(question) for r in others) or WHY_Q.search(question):
         return False
     if i == "false_premise":

@@ -208,3 +208,19 @@ def test_label_number_misread_confirmation():
     assert misread_numbers("9999999", []) == []  # nothing near: no prompt
     r = confirm_numbers("Was ist das?", m)
     assert r["outcome"] == "clarify" and r["confidence"] == "medium" and "2158413" not in r["claims"][0]["text"]
+
+
+def test_outcome_label_as_answer_is_violation():
+    from helix_ai.engine import verify as V
+    v = V.check({"answer": "no_answer", "claims": []}, [], [], "Qual è il valore di estrazione della BS-6,1?", "it", "not_intended")
+    assert not v["ok"] and V.severity(v) >= 10
+
+
+def test_not_intended_pullout_question_is_template():
+    from helix_ai.engine import facts as F
+    from helix_ai.engine import templates as TP
+    from helix_ai.engine.router import route
+    q = "Qual è il valore di estrazione della BS-6,1 su calcestruzzo?"
+    ro = route(q)
+    t = TP.render(ro, F.build(ro), q)
+    assert ro.intent == "not_intended" and t and t["outcome"] == "no_answer" and "BS-6,1" in t["answer"]

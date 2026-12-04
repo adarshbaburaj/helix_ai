@@ -16,12 +16,16 @@ design and other things that are not in the documents) or a **question back** ("
 9 of 15 golden items are *not* plain answers. So we built helix_ai **evidence-first**:
 
 1. A deterministic **product registry** (SQLite, 391 product variants, 136 fastener/sleeve combinations, 235
-   overview-matrix cells, 119 pull-through values) is extracted from the product sheets, the System and Product Overview
-   and the pull-through workbook. Every row keeps its source document and page, and is checked against the page text.
+   overview-matrix cells, 119 pull-through values, 168 pre-drilling cells, 369 catalogue article numbers next to the
+   391 product-sheet material numbers) is extracted from the product sheets, the System and Product Overview, the
+   DE/FR/IT catalogues, the pre-drilling tables and the pull-through workbook. Every row keeps its source document and page, and is checked against the page text.
 2. A **rule router** sends each question to one of 15 intents. Policy questions (price, EAN, design, delivery) and
    false premises (a length that does not exist) are decided by code, not by the model.
-3. **Apertus v1.5** writes every user-facing answer from the registry facts plus retrieved pages. Its output is a JSON
-   contract with per-claim quotes.
+3. When the router's intent is certain (material number, length range, packing unit, non-existent item, wrong
+   substrate, list per substrate, pull-through values, and the price/EAN/design/delivery/out-of-scope refusals), the
+   answer is **rendered from DE/EN/FR/IT templates** filled with registry values: no LLM call, ≈ 0.01 s.
+   Everything else is written by **Apertus v1.5** from the registry facts plus retrieved pages, as a JSON contract with
+   per-claim quotes.
 4. A **code verifier** drops claims whose quote is not in the evidence. It rejects any number, material number or product
    code that is not in the evidence, and triggers one repair round with the 70B model.
 
@@ -46,7 +50,10 @@ normalize ─► router (rules, 15 intents) ─► facts (registry tools, System
                    retrieval: BM25 (FTS5) ∪ BGE-M3 dense → RRF → bge-reranker-v2-m3 → doc-type priors
                                    │
                                    ▼
-              Apertus v1.5 (8B for deterministic intents, 70B otherwise) → JSON {outcome, answer, claims[quote], …}
+   certain registry/policy intent? ── yes ──► DE/EN/FR/IT template (no LLM) ──► verifier ──► render
+                                   │ no
+              Apertus v1.5 (8B for deterministic intents, 70B otherwise, 70B hard cap 25 s → 8B fallback)
+                                   → JSON {outcome, answer, claims[quote], …}
                                    │
                                    ▼
               verifier (quotes, numbers, mat. nos, codes, language) ─► 1 repair round (70B) ─► strip offending sentences
@@ -60,15 +67,30 @@ normalize ─► router (rules, 15 intents) ─► facts (registry tools, System
 | Ingest | `ingest/parse.py`, `doctype.py`, `inventory.py` | pypdfium2 word boxes → layout text per page; DOCX, PPTX, XLSX, SRT/TXT transcripts. 8,770 page records; doc type, version and language from path/title. |
 | Registry | `registry/extract.py`, `validate.py`, `tools.py` | Coordinate/regex table parsing, no LLM. Each value must appear in its source page text; 0 rejects. 13 lookup tools return `{data, citations}`. |
 | Index | `index/build.py`, `search.py` | SQLite FTS5 over 6,586 pages + BGE-M3 embeddings; DE/FR/IT → EN glossary expansion; RRF; cross-encoder rerank; priors (product sheet 1.0 … warranty 0.3); max 2 pages per document. |
-| Engine | `engine/router.py`, `facts.py`, `answer.py`, `verify.py`, `render.py`, `pipeline.py` | `ask()` returns answer, outcome, citations, confidence, viz spec and per-stage timings. |
+| Engine | `engine/router.py`, `facts.py`, `templates.py`, `answer.py`, `verify.py`, `render.py`, `pipeline.py` | `ask()` returns answer, outcome, citations, confidence, viz spec and per-stage timings. |
 | API | `api/main.py` (FastAPI) | `/api/ask`, `/api/ask_multimodal`, page images with highlight boxes, registry endpoints, `/ws/session` for the glasses feed, `/api/eval/latest`. |
 | Dashboard | `src/web` (React, Vite, Tailwind, plain SVG) | Ask / Selection copilot / Evaluation / Glasses session; source viewer; every table cell links to its page. No CDN, fonts or telemetry. |
 | Evaluation | `eval/run_eval.py`, `judge.py`, `synth.py`, `batch.py`, `bench_routing.py` | Apertus-70B judge + deterministic source checks, Wilson intervals, synthetic set, hidden-set xlsx runner. |
 
 **Routing ("evidence-first").** System 0 is code: 9 intents (policy, clarify, false premise, material-number lookup,
-pull-through, …) need no retrieval at all. System 1 is Apertus-8B, which phrases answers for deterministic intents
-whose facts are already fixed. System 2 is Apertus-70B for open questions and every repair round.
-`HELIX_ROUTING=main_only|fast_only` switches this off for the benchmark (`eval/bench_routing.py`).
+pull-through, …) need no retrieval at all, and when the intent is *certain* (`templates.certain`: one product, no second
+ask such as "why", installation or comparison in the same question) the answer itself is a template filled with
+registry values, checked by the same verifier as model output. System 1 is Apertus-8B, which phrases answers for
+deterministic intents that are not template-certain. System 2 is Apertus-70B for open questions and every repair round,
+with a hard 25 s cap per call (`LLM_MAIN_TIMEOUT_S`, retries included); on timeout the 8B answers and the verifier checks
+it, and a timed-out repair keeps the first answer minus unsupported sentences.
+`HELIX_ROUTING=main_only|fast_only` and `HELIX_TEMPLATES=0` switch this off for the benchmark (`eval/bench_routing.py`).
+
+**Two numbering systems.** Product sheets carry the SFS material number (Mat.-Nr.), the DE/FR/IT catalogues partly
+their own article numbers (Art.-Nr.): BS-6,1×90 is 2155014 in the product sheet and 1747710 in Flachdach-Katalog 2025.
+Both are stored with their type and source (`matno` table); a number lookup searches both. Answers use the type the
+user asked for ("Katalognummer" → Art.-Nr. first); if unclear, the product-sheet Mat.-Nr. comes first and the catalogue
+Art.-Nr. is mentioned with its catalogue and page.
+
+**Photo labels.** Apertus reads label text well but misreads single digits (2156413 → 2158413 in our gateway test).
+A 7-digit number from a label that is not in the registry but within edit distance 1 of a registry number, or a valid
+number that contradicts the product code printed next to it, is never answered on: the assistant asks "Meinten Sie
+2156413 (BS-6,1×300)?" (DE/EN/FR/IT), citing the candidate's source page.
 
 **Confidence** is set by code, not by the model. It is `low` if the verifier still fails. It is `high` for registry
 intents with no dropped claims. Otherwise it follows the model's own value, capped at `medium` when claims were dropped
@@ -195,9 +217,12 @@ noise, but not worth the risk).
   if the model attaches it to the wrong property. Claims-with-quotes reduce this but do not eliminate it.
 - **Language:** answers follow the question language. Swiss German dialect input is mapped to DE. Catalogue pages in
   FR/IT are retrieved, but most authoritative tables are English.
-- **Two numbering systems:** catalogues and product sheets carry different article numbers and packing units for the
-  same item. We answer with the product-sheet number (as the golden answers do) and do not yet show the catalogue number
-  side by side. This needs confirmation from SFS.
+- **Two numbering systems:** both numbers are stored and searched; the catalogue rows are parsed from single text lines,
+  so FR catalogue rows that wrap over several lines are missed (the number is then found only if it equals the
+  product-sheet number), and catalogue packing units are not stored. Which number SFS staff expect by default needs
+  confirmation from SFS; we follow the golden answers (product sheet first).
+- **Templates** cover only certain intents; a question with a second ask goes to Apertus. Template wording is fixed per
+  language and cannot adapt to unusual phrasings.
 - **Judge disagreement:** the Apertus judge compares with the golden answer, not with the documents. FS-X07 is marked
   wrong for naming DT-14-4,8, which its product sheet does document for structural concrete.
 - **Superseded documents:** FR Infos have numbers and years, but we do not yet resolve "newest per topic" automatically.
@@ -216,11 +241,11 @@ noise, but not worth the risk).
   ```bash
   uv sync --extra ml
   uv run python -m helix_ai.ingest.parse && uv run python -m helix_ai.registry.extract && uv run python -m helix_ai.index.build
-  uv run pytest -q                                            # 22 registry / router / verifier tests
+  uv run pytest -q                                            # 30 registry / router / verifier / template tests
   uv run python -m helix_ai.eval.run_eval --split dev         # → outputs/eval_<run>.md, docs/prompt_changelog.json
   uv run python -m helix_ai.eval.synth && uv run python -m helix_ai.eval.run_eval --split synthetic --no-judge
   uv run python -m helix_ai.eval.bench_routing
-  uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers.xlsx
+  uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers.xlsx --concurrency 3
   ```
 - **Exact commit:** `TODO: tag the submitted commit`.
 

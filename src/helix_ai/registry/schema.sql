@@ -44,3 +44,9 @@ CREATE TABLE IF NOT EXISTS predrill (         -- hardboard pre-drilling recommen
   board TEXT, system TEXT, system_type TEXT, membrane TEXT, fastener_material TEXT,
   cover_board TEXT, roof_board TEXT, value TEXT, note TEXT, src_doc TEXT, src_page INT
 );
+CREATE TABLE IF NOT EXISTS matno (            -- every number a user may quote, with its type and source
+  number TEXT, kind TEXT,                     -- kind: sheet_matno (product sheet Mat.-Nr.) | catalogue_artno (catalogue Art.-Nr.)
+  item TEXT, code TEXT, length_mm REAL, packing_unit INT, catalogue TEXT, lang TEXT, row_text TEXT, src_doc TEXT, src_page INT
+);
+CREATE INDEX IF NOT EXISTS matno_number ON matno(number);
+CREATE INDEX IF NOT EXISTS matno_item ON matno(item);

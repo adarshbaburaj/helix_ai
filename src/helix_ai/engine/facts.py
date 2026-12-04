@@ -56,6 +56,33 @@ PREDRILL_TXT = {"Yes": "pre-drilling of the cover board required", "Yes*": "pre-
                 "N/A": "not applicable (possible incompatibility between board and fastening system)"}
 
 
+CATALOGUE_Q = re.compile(r"(katalog|catalog|catalogue|catalogo)", re.I)
+SHEET_Q = re.compile(r"(material\s*-?\s*n|mat\.?\s*-?\s*n|materiale|matériel|produktdatenblatt|product ?sheet|fiche produit|scheda prodotto)", re.I)
+
+
+def number_type_asked(question: str) -> str:
+    """'catalogue' (Art.-Nr. from a catalogue), 'sheet' (product-sheet Mat.-Nr.) or 'unclear' (→ sheet + mention catalogue)."""
+    if CATALOGUE_Q.search(question):
+        return "catalogue"
+    if SHEET_Q.search(question):
+        return "sheet"
+    return "unclear"
+
+
+def catalogue_facts(fb: "FactBook", v: dict, asked: str) -> None:
+    """Catalogue Art.-Nr. of an item, when it differs from the product-sheet Mat.-Nr. (or the catalogue was asked for)."""
+    for c in T.catalogue_numbers(v["item"]):
+        if c["number"] == v.get("mat_no") and asked != "catalogue":
+            continue
+        same = " (same as the product-sheet material no.)" if c["number"] == v.get("mat_no") else \
+            f" (the product-sheet material no. is {v['mat_no']})" if v.get("mat_no") else ""
+        fb.add(f"In the catalogue {c['catalogue']} (p. {c['src_page']}) {v['item']} is listed under article no. (Art.-Nr.) "
+               f"{c['number']}{same}.", {"doc_id": c["src_doc"], "page": c["src_page"], "quote": c["row_text"]})
+        fb.data.setdefault("catalogue_numbers", []).append({k: c[k] for k in ("number", "item", "catalogue", "src_doc", "src_page")})
+        if asked != "catalogue":
+            break  # one mention is enough
+
+
 def question_l(route) -> str:
     return (route.ent.get("_question") or "").lower()
 
@@ -92,7 +119,8 @@ def _pu_groups(rows: list[dict]) -> list[tuple[float, float, int]]:
     return groups
 
 
-def range_facts(fb: FactBook, code: str, highlight: list[str] | None = None, wanted_mm: list[float] | None = None) -> None:
+def range_facts(fb: FactBook, code: str, highlight: list[str] | None = None, wanted_mm: list[float] | None = None,
+                asked: str = "unclear") -> None:
     vs = T.variants_raw(code)
     if not vs:
         return
@@ -119,14 +147,18 @@ def range_facts(fb: FactBook, code: str, highlight: list[str] | None = None, wan
     for it in highlight or []:
         v = next((x for x in vs if x["item"] == it), None)
         if v:
-            fb.add(f"{v['item']}: material no. {v['mat_no']}, length {_fmt_len(v['length_mm'])} mm, packing unit {v['packing_unit']} pieces"
+            fb.add(f"{v['item']}: material no. {v['mat_no']}"
+                   + (f", length {_fmt_len(v['length_mm'])} mm" if v["length_mm"] is not None else "")
+                   + f", packing unit {v['packing_unit']} pieces"
                    + (" (discontinued)" if v.get("discontinued") else "") + ".",
                    {"doc_id": v["src_doc"], "page": v["src_page"], "quote": v["row_text"]})
+            catalogue_facts(fb, v, asked)
     for mm in wanted_mm or []:
         v = next((x for x in lens if x["length_mm"] == mm), None)
         if v and v["item"] not in (highlight or []):
             fb.add(f"{v['item']} ({_fmt_len(mm)} mm): material no. {v['mat_no']}, packing unit {v['packing_unit']} pieces.",
                    {"doc_id": v["src_doc"], "page": v["src_page"], "quote": v["row_text"]})
+            catalogue_facts(fb, v, asked)
     fb.viz = {"type": "product_table", "keys": [code], "highlight": list(highlight or []) +
               [v["item"] for v in lens if v["length_mm"] in (wanted_mm or [])]}
     fb.data["variants"] = vs
@@ -230,21 +262,30 @@ def build(route) -> FactBook:
 
     if intent == "lookup_matno":
         for mn in e["matnos"]:
-            for v in T.lookup_matno(mn)["data"]:
-                p = T.q("SELECT family, description FROM product WHERE code=?", v["code"])
-                fam = p[0]["family"] if p else ""
-                fb.add(f"Material no. {mn} is {v['item']} ({fam.replace('_', ' ')} {v['code']}"
-                       + (f", length {_fmt_len(v['length_mm'])} mm" if v["length_mm"] else "")
-                       + f", packing unit {v['packing_unit']} pieces).",
-                       {"doc_id": v["src_doc"], "page": v["src_page"], "quote": v["row_text"]})
+            hits = T.lookup_matno(mn)["data"]
+            for v in hits:
+                p = T.q("SELECT family FROM product WHERE code=?", v["code"])
+                fam = (p[0]["family"] if p else "").replace("_", " ")
+                desc = (f"{v['item']} ({fam} {v['code']}" + (f", length {_fmt_len(v['length_mm'])} mm" if v.get("length_mm") else "")
+                        + (f", packing unit {v['packing_unit']} pieces" if v.get("packing_unit") else "") + ")")
+                if v["kind"] == "sheet_matno":
+                    fb.add(f"Material no. {mn} (product-sheet Mat.-Nr.) is {desc}.",
+                           {"doc_id": v["src_doc"], "page": v["src_page"], "quote": v["row_text"]})
+                elif any(h["kind"] == "sheet_matno" and h["item"] == v["item"] for h in hits):
+                    continue  # the catalogue uses the same number: the product-sheet fact covers it
+                else:
+                    fb.add(f"{mn} is the catalogue article no. (Art.-Nr.) of {desc} in {v['catalogue']} (p. {v['num_page']})"
+                           + (f"; the product-sheet material no. of {v['item']} is {v['mat_no']}" if v.get("mat_no") else "") + ".",
+                           {"doc_id": v["num_doc"], "page": v["num_page"], "quote": v["num_row_text"]})
                 fb.viz = {"type": "product_table", "keys": [v["code"]], "highlight": [v["item"]]}
                 fb.data["variants"] = T.variants_raw(v["code"])
+                fb.data.setdefault("matno_hits", []).append({k: v.get(k) for k in ("number", "kind", "item", "code", "catalogue")})
         fb.outcome = "answer"
         return fb
 
     if intent == "lookup":
         for c in codes[:2]:
-            range_facts(fb, c, e["items"], [m for m in e["mm_values"] if m >= 10])
+            range_facts(fb, c, e["items"], [m for m in e["mm_values"] if m >= 10], number_type_asked(question_l(route)))
         fb.outcome = "answer"
         return fb
 

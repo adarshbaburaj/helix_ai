@@ -125,3 +125,26 @@ def test_verifier_rejects_catalogue_number_for_lookup():
     bad = V.check({"answer": "BS-6,1×90: 1747710.", "claims": []}, facts, pages, "BS-6,1×90?", "de", "lookup")
     ok = V.check({"answer": "BS-6,1×90: 2155014.", "claims": []}, facts, pages, "BS-6,1×90?", "de", "lookup")
     assert not bad["ok"] and "1747710" in bad["bad_matnos"] and ok["ok"]
+
+
+def test_matno_both_types():
+    from helix_ai.registry import tools as T
+    kinds = {(h["kind"], h["item"]) for h in T.lookup_matno("1747710")["data"]}
+    assert ("catalogue_artno", "BS-6,1×90") in kinds
+    sheet = T.lookup_matno("2155014")["data"]
+    assert sheet[0]["kind"] == "sheet_matno" and sheet[0]["item"] == "BS-6,1×90"
+
+
+def test_catalogue_number_routing_and_facts():
+    from helix_ai.engine import facts as F
+    from helix_ai.engine.router import route
+    ro = route("Was ist die Nummer 1747710?")
+    assert ro.intent == "lookup_matno"
+    txt = " ".join(f["text"] for f in F.build(ro).items)
+    assert "catalogue article no." in txt and "2155014" in txt
+    assert F.number_type_asked("Katalognummer der BS-6,1×90?") == "catalogue"
+    assert F.number_type_asked("Materialnummer der BS-6,1×90?") == "sheet"
+    assert F.number_type_asked("Artikelnummer der BS-6,1×90?") == "unclear"
+    fb = F.build(route("Materialnummer der BS-6,1×90?"))
+    assert any("1747710" in f["text"] for f in fb.items)  # mentioned, sheet number first
+    assert fb.items[[i for i, f in enumerate(fb.items) if "1747710" in f["text"]][0] - 1]["text"].startswith("BS-6,1×90: material no. 2155014")

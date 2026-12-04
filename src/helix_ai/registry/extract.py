@@ -436,6 +436,51 @@ def parse_pullthrough(rec: dict) -> list[dict]:
 
 # ------------------------------------------------------------------ build
 
+# ------------------------------------------------------------------ catalogue article numbers (Art.-Nr.)
+
+_CAT_ROW = re.compile(r"^(?P<lead>.+?)\s+(?P<mid>(?:\d+(?:[.,]\d+)?\s+)*)(?P<no>\d{7})\s*$")
+
+
+def _resolve_item(lead: str, al: dict) -> tuple[str, str, float | None] | None:
+    """Catalogue row lead → (item as printed, product code, length) using the registry aliases; None if unknown."""
+    toks = re.sub(r"(?<=\d)\s*[xX×]\s*(?=\d)", "×", lead).split()
+    for span in (3, 2, 1):
+        if len(toks) < span:
+            continue
+        cand = " ".join(toks[:span])
+        k = code_key(cand)
+        if k in al and al[k][2] == "item":
+            return al[k][1], None, None
+        m = re.fullmatch(r"(.+?)×(\d+)([a-z]?)", k)
+        if m:
+            for base in (code_key(m.group(1)), code_key(m.group(1) + m.group(3)) if m.group(3) else None):
+                if base and base in al and al[base][2] == "code":
+                    return cand, al[base][1], float(m.group(2))
+        if k in al and al[k][2] == "code" and span > 1:
+            return cand, al[k][1], None
+    return None
+
+
+def parse_catalogue_numbers(pages: list[dict], al: dict) -> list[dict]:
+    """Catalogue product-range rows '<item> <L> <TL> <PU> <Art.-Nr.>' (DE/FR/IT catalogues use their own numbers)."""
+    out = []
+    for p in pages:
+        if p["doc_type"] != "catalogue":
+            continue
+        for line in p["text"].splitlines():
+            m = _CAT_ROW.match(line.strip())
+            if not m:
+                continue
+            r = _resolve_item(m.group("lead"), al)
+            if not r:
+                continue
+            item, code, length = r
+            out.append({"number": m.group("no"), "kind": "catalogue_artno", "item": item, "code": code, "length_mm": length,
+                        "packing_unit": None, "catalogue": p["doc_title"], "lang": p["lang"], "row_text": line.strip(),
+                        "src_doc": p["doc_id"], "src_page": p["page"]})
+    return out
+
+
 def aliases_for(code: str) -> set[str]:
     a = {code, code.replace(",", "."), code.replace(",", ""), code.replace("-", " "), code.replace("-", ""),
          code.replace("×", "x"), code.replace(",", ".").replace("×", "x")}
@@ -538,10 +583,31 @@ def build() -> dict:
         for k in aliases_for(it):
             al[k] = (k, it, "item")
     con.executemany("INSERT OR REPLACE INTO alias VALUES (?,?,?)", al.values())
+    # material numbers: product-sheet Mat.-Nr. (primary) + catalogue Art.-Nr., each with its type and source
+    var_by_item = {r[0]: r for r in con.execute("SELECT item, code, length_mm, packing_unit, mat_no, row_text, src_doc, src_page FROM variant")}
+    for it, (item, code, ln, pu, mn, rt, sd, sp) in var_by_item.items():
+        if mn:
+            con.execute("INSERT INTO matno VALUES (?,?,?,?,?,?,?,?,?,?,?)", (mn, "sheet_matno", item, code, ln, pu, None, None, rt, sd, sp))
+    cat = parse_catalogue_numbers(pages, al)
+    page_text = {(p["doc_id"], p["page"]): p["text"] for p in pages}
+    seen_cat = set()
+    for c in cat:
+        v = var_by_item.get(c["item"])
+        if v:
+            c["code"], c["length_mm"] = v[1], v[2]
+            c["item"] = v[0]
+        if c["number"] not in page_text[(c["src_doc"], c["src_page"])] or (c["number"], c["src_doc"]) in seen_cat:
+            continue
+        if v and v[4] == c["number"]:
+            stats["catalogue_same_as_sheet"] += 1
+        seen_cat.add((c["number"], c["src_doc"]))
+        con.execute("INSERT INTO matno VALUES (:number,:kind,:item,:code,:length_mm,:packing_unit,:catalogue,:lang,:row_text,"
+                    ":src_doc,:src_page)", c)
+    stats["catalogue_artno"] = len(seen_cat)
     con.commit()
     counts = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in
               ("doc", "product", "variant", "substrate_support", "install_param", "combo", "system_matrix",
-               "combine_with", "pullthrough", "predrill", "alias")}
+               "combine_with", "pullthrough", "predrill", "alias", "matno")}
     con.close()
     counts["rejected"] = len(rej_v) + len(rej_i) + len(rej_c)
     counts.update(stats)

@@ -123,7 +123,7 @@ def resolve(question: str) -> dict:
             if len(pref) == 1:
                 codes.append(pref[0])
         i += 1
-    matnos = [m for m in matnos_in(question) if q("SELECT 1 FROM variant WHERE mat_no=?", m)]
+    matnos = [m for m in matnos_in(question) if known_number(m)]
     unknown_matnos = [m for m in matnos_in(question) if m not in matnos and len(m) >= 6]
     low = " " + norm_text(question) + " "
     substrate = next((s for s, words in SUBSTRATE_WORDS.items() if any(re.search(r"(?<![a-zäöü])" + re.escape(w), low) for w in words)), None)
@@ -177,8 +177,31 @@ def exists(item: str) -> dict:
 
 
 def lookup_matno(matno: str) -> dict:
-    rows = q("SELECT * FROM variant WHERE mat_no=?", str(matno))
-    return {"data": rows, "citations": [cite(r["src_doc"], r["src_page"], r["row_text"]) for r in rows]}
+    """Search product-sheet Mat.-Nr. and catalogue Art.-Nr. Each hit: the variant row (if the item is in a product sheet)
+    plus 'kind' (sheet_matno | catalogue_artno), 'catalogue', and the number's own source row."""
+    hits = q("SELECT * FROM matno WHERE number=? ORDER BY kind DESC, src_doc", str(matno))  # sheet_matno first
+    out, seen = [], set()
+    for h in hits:
+        if (h["item"], h["kind"]) in seen:
+            continue
+        seen.add((h["item"], h["kind"]))
+        v = q("SELECT * FROM variant WHERE item=?", h["item"])
+        base = dict(v[0]) if v else {"item": h["item"], "code": h["code"], "length_mm": h["length_mm"], "packing_unit": None,
+                                     "mat_no": None, "row_text": h["row_text"], "src_doc": h["src_doc"], "src_page": h["src_page"]}
+        base.update({"kind": h["kind"], "number": h["number"], "catalogue": h["catalogue"], "num_row_text": h["row_text"],
+                     "num_doc": h["src_doc"], "num_page": h["src_page"]})
+        out.append(base)
+    return {"data": out, "citations": [cite(r["num_doc"], r["num_page"], r["num_row_text"]) for r in out]}
+
+
+def catalogue_numbers(item: str) -> list[dict]:
+    """Catalogue Art.-Nr. rows for an item (one per catalogue), e.g. BS-6,1×90 → 1747710 (Flachdach-Katalog 2025, p. 39)."""
+    rows = q("SELECT * FROM matno WHERE item=? AND kind='catalogue_artno' ORDER BY lang='DE' DESC, src_page", item)
+    return list({r["catalogue"]: r for r in reversed(rows)}.values())[::-1]
+
+
+def known_number(n: str) -> bool:
+    return bool(q("SELECT 1 FROM matno WHERE number=? LIMIT 1", n))
 
 
 def lookup_code(code: str) -> dict:

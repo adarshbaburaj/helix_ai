@@ -340,5 +340,23 @@
     "latency_p95_s": 5.67,
     "verifier_claims_dropped": 11,
     "verifier_repairs": 5
+  },
+  {
+    "run": "20261204_235156_dev",
+    "split": "dev",
+    "tag": "v8 dual numbers: sheet Mat.-Nr. + catalogue Art.-Nr.",
+    "judge": true,
+    "n": 20,
+    "outcome_accuracy": 0.8,
+    "correct_2": 0.7,
+    "correctness_mean": 1.55,
+    "must_have_recall": 0.87,
+    "must_not_violations": 2,
+    "src_doc_accuracy": 1.0,
+    "src_page_accuracy": 1.0,
+    "latency_p50_s": 3.93,
+    "latency_p95_s": 20.59,
+    "verifier_claims_dropped": 10,
+    "verifier_repairs": 5
   }
 ]

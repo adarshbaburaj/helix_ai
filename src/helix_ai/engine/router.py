@@ -30,7 +30,8 @@ FIT = R(r"(passt|passen|fit|fits|compatible|kompatibel|kombinierbar|va avec|conv
 MATNO_Q = R(r"(material\s*-?\s*n|mat\.?\s*-?\s*n|artikel\s*-?\s*n|art\.?\s*-?\s*n|article\s*n|numéro d'article|n° d'article|"
             r"num[ée]ro (de |du )?(mat[ée]riel|mat[ée]riau|produit|commande)|r[ée]f[ée]rence|n° de mat|"
             r"\bcodice\b|numero (di |del )?(articolo|materiale|prodotto|ordine)|n\. ?(di )?materiale|"
-            r"item number|part number|bestellnummer|sachnummer|bezeichnung)")
+            r"item number|part number|bestellnummer|sachnummer|bezeichnung|katalog\w*\s*-?\s*n|catalog\w* n|"
+            r"n° (de |du )?catalogue|numéro (de |du )?catalogue|codice (di |del )?catalogo|numero (di |del )?catalogo)")
 LENGTH_Q = R(r"(länge|lange?\b|length|longueur|lunghezza|wie lang|how long|longest|längste|kürzeste|shortest|range|sortiment|ausführung)")
 INSTALL = R(r"(drehzahl|rpm|u/min|umdrehung|speed|vitesse|tours|velocità|giri|gerät|schrauber|screwdriver|\btool\b|werkzeug|outil|"
             r"visseuse|avvitatore|setzen|montage|montier|einbau|posa|install\w*|schlagschrauber|impact|vorbohr\w*|pre-?drill\w*|"

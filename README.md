@@ -9,40 +9,79 @@ things in the same place.
 Submissions must use the v1.5 Apertus model family.
 The submission must comply with the [HackApertus T&C](https://hackapertus.ch/terms-and-conditions) and the [model and challenge requirements](https://hackapertus.notion.site/basel-challenges-model-requirements)
 
-## ⚡ helix_ai: run it
+## ⚡ helix_ai: SFS Product Knowledge Assistant
 
-helix_ai answers SFS product questions in DE/EN/FR/IT with cited sources (document, version, page), says clearly when the
-documents do not contain the answer, and asks back when the question is ambiguous. Every answer is written by
-**Apertus v1.5**; numbers, material numbers and lengths come from a deterministic product registry or quoted evidence and
-are checked by code before they reach the user. Details: [technical_report.md](technical_report.md).
+**Team tiktik:** Adarsh Baburaj, Joel · **Report:** [technical_report.md](technical_report.md) ([PDF](TeamName_Report.pdf)) · **Architecture:** [docs/architecture.svg](docs/architecture.svg)
+
+**What it does**
+1. Answers SFS flat-roof fastening questions (fasteners, sleeves, stress plates, tools) in DE/EN/FR/IT.
+2. Every answer cites document, version and page in SFS format, and the dashboard shows the cited page with the row highlighted.
+3. Numbers, material numbers and lengths come from a deterministic product registry or quoted evidence and are checked by code.
+4. It says clearly when the documents do not contain the answer (price, EAN, wind-load design, untested values) and asks back when the question is ambiguous.
+5. Every answer sentence is written by **Apertus v1.5** (70B / 8B); 62 % of questions are answered from verified registry templates without an LLM call.
+
+### Where to put the SFS data
+
+Download the SFS zip (link in [📂 SFS Dataset](#-sfs-dataset)) and unzip it into `data/raw/`, so that you get
+`data/raw/SFS_HackApertus_Basel_2026/…`. `data/` is gitignored and is never copied into the Docker image: documents,
+extracted text, the registry, embeddings and caches stay on your machine.
+
+### Quick start: Docker (one container: API + dashboard)
 
 ```bash
-# 0. prerequisites: uv, Node 22, the SFS zip unpacked into data/raw (never committed)
-cp .env.example .env            # fill LLM_API_KEY (LLM_NAME / LLM_BASE_URL are preset for the Keera gateway)
+cp .env.example .env              # fill LLM_API_KEY; LLM_NAME / LLM_BASE_URL / LLM_FAST_NAME are preset for the Keera gateway
+docker compose build              # needs no SFS data; bakes in BGE-M3 + bge-reranker-v2-m3 (CPU)
+docker compose up -d              # first start with data/raw present: parse → registry → index (one-off, can take a while)
+docker compose logs -f helix      # watch the first-start build
+curl http://localhost:8000/api/health   # {"ok": true, "index": true, ...}; index=false means data/raw was empty
+open http://localhost:8000              # dashboard
+```
+
+Without `data/raw` the container still starts and `/api/health` answers with `"index": false`; add the data and run
+`docker compose restart` to build the index. To rebuild from scratch, delete `data/parsed`, `data/registry.sqlite` and
+`data/index`, then restart.
+
+### Quick start: local (uv)
+
+```bash
+# prerequisites: Python 3.11+, uv, Node 22, the SFS zip unpacked into data/raw
+cp .env.example .env                                         # fill LLM_API_KEY
 uv sync --extra ml
-uv run python scripts/smoke_gateway.py                       # what the gateway supports → LLM_JSON_MODE
+uv run python scripts/smoke_gateway.py                       # checks the gateway, tells you LLM_JSON_MODE
 
-# 1. build (once; all output goes to data/, gitignored)
-uv run python -m helix_ai.ingest.parse
+uv run python -m helix_ai.ingest.parse                       # build once; all output goes to data/ (gitignored)
 uv run python -m helix_ai.registry.extract
-HF_HUB_OFFLINE=0 uv run python -m helix_ai.index.build      # downloads BGE-M3 + reranker on first run
+HF_HUB_OFFLINE=0 uv run python -m helix_ai.index.build      # downloads BGE-M3 + reranker on the first run
 
-# 2. run
 cd src/web && npm ci && npm run build && cd ../..
 uv run uvicorn helix_ai.api.main:app --port 8000             # dashboard + API on http://localhost:8000
-
-# or everything in one container (models baked in, data mounted):
-docker compose up --build
-
-# 3. evaluate / answer the final question set
-uv run python -m helix_ai.eval.run_eval --split dev          # dev = training 10 + extra 10, Apertus judge
-uv run python -m helix_ai.eval.synth && uv run python -m helix_ai.eval.run_eval --split synthetic --no-judge
-uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_team.xlsx --concurrency 3
-#   → sheet "Answers" (what SFS scores) + sheet "Timing" (per-question time breakdown and answer path)
-
-# 4. optional: reflex router data (R1 questions + R2 Apertus-70B teacher labels), resumable, into data/reflex/
-uv run python -m helix_ai.reflex.build --stages r1,r2 --concurrency 2
 ```
+
+### Answer a question set (batch, what SFS scores)
+
+The input is an xlsx with a column named like `Question` / `Frage` (optional `ID`). The output xlsx has a sheet
+"Answers" (`ID | Question | Language | Answer | Sources | Confidence | Outcome | Response time (s)`) and a sheet
+"Timing" (per-question time breakdown and answer path).
+
+```bash
+# local
+uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_tiktik.xlsx --concurrency 3
+
+# Docker: put the xlsx into ./outputs (mounted at /app/outputs); needs the index built by a first `docker compose up`
+docker compose run --rm helix python -m helix_ai.eval.batch \
+    --in outputs/final_questions.xlsx --out outputs/answers_tiktik.xlsx --concurrency 3
+```
+
+### Evaluate
+
+```bash
+uv run python -m helix_ai.eval.run_eval --split dev          # dev = training 10 + extra 10, Apertus-70B judge
+uv run python -m helix_ai.eval.synth && uv run python -m helix_ai.eval.run_eval --split synthetic --no-judge
+uv run python -m helix_ai.eval.bench_routing                 # routed vs 70B-only vs 8B-only
+uv run pytest -q
+```
+
+Configuration: every environment variable is listed with a comment in [.env.example](.env.example).
 
 ## 🎯 The Challenge
 

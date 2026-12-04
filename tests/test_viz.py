@@ -100,3 +100,20 @@ def test_checklist_quick_picks():
     assert set(d["missing"]) == {"sleeve_code", "fastener_code"}
     assert "RP50n" in d["quick_picks"]["sleeve_code"] and "BS-6,1" in d["quick_picks"]["fastener_code"]
     assert d["questions"]["sleeve_code"].startswith("Welche Tülle")  # asked in German, ask-back in German
+
+
+@pytest.mark.parametrize("qid", ["FS-017", "FS-024", "FS-027", "FS-030"])
+def test_not_documented_panels(qid):
+    _, d = panel(ITEMS[qid]["Question"])
+    assert d["asked"] and d["redirect"] and d["why"]
+    assert all(sourced(x) for x in d["documented"])
+    if qid == "FS-017":  # price of BS-6,1×100: the Mat.-Nr. is what IS documented
+        assert any(x["label"].startswith("BS-6,1×100 · Mat.-Nr.") for x in d["documented"])
+    if qid == "FS-027":
+        assert "Roof Calculator" in d["redirect"] and d["documented"]
+
+
+def test_unknown_matno_near_numbers():
+    viz, d = panel("Welches Produkt hat die Materialnummer 2156414?")
+    assert viz["type"] == "not_documented"
+    assert "2156413 = BS-6,1×300" in [x["value"] for x in d["documented"]] and all(sourced(x) for x in d["documented"])

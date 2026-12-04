@@ -471,18 +471,31 @@ function Checklist({ d, onPick }: { d: any; onPick: (s: string) => void }) {
   );
 }
 
-function NotDocumented({ d }: { d: any }) {
-  const redirect: Record<string, string> = {
-    "policy:price": "Prices: SFS web shop / SAP / internal sales",
-    "policy:ean": "EAN / GTIN: SFS web shop / SAP",
-    "policy:design": "Wind-load design: SFS Roof Calculator / wind-load calculation service",
-    "policy:commercial": "Delivery time & stock: SFS sales / web shop",
-    unknown_matno: "Check the number on the box label",
-  };
+function NotDocumented({ d, onOpen }: { d: any; onOpen: Open }) {
+  const docs: any[] = d.documented || [];
   return (
     <Card title="Not in the technical documents" note="the assistant declines instead of guessing">
-      <div className="text-sm">{redirect[d.policy] ?? "Outside the documented SFS range (fasteners, sleeves, stress plates, tools)."}</div>
-      {d.item && <div className="text-xs text-zinc-500 mt-1">Documented: material number of {d.item}</div>}
+      <div className="grid md:grid-cols-3 gap-3 text-sm">
+        <div className="rounded border border-red-200 bg-red-50 p-3">
+          <div className="text-[11px] uppercase tracking-wide text-red-700 mb-1">Asked</div>
+          <div className="text-zinc-800">{d.asked || "—"}</div>
+          <div className="text-xs text-red-700 mt-2">{d.why}</div>
+        </div>
+        <div className="rounded border border-emerald-200 bg-emerald-50 p-3">
+          <div className="text-[11px] uppercase tracking-wide text-emerald-700 mb-1">What is documented</div>
+          {docs.length === 0 && <div className="text-xs text-zinc-500">nothing related in the registry</div>}
+          {docs.map((x, i) => (
+            <div key={i} className={`text-xs mb-1 ${x.doc_id ? "cursor-pointer hover:underline" : ""}`} onClick={() => x.doc_id && onOpen({ doc_id: x.doc_id, page: x.page, quote: String(x.value).split(" ")[0] })}>
+              <span className="text-zinc-600">{x.label}: </span>
+              <span className="mono font-medium">{x.value}</span>
+            </div>
+          ))}
+        </div>
+        <div className="rounded border border-zinc-200 p-3">
+          <div className="text-[11px] uppercase tracking-wide text-zinc-500 mb-1">Go to instead</div>
+          <div className="font-medium">{d.redirect}</div>
+        </div>
+      </div>
     </Card>
   );
 }
@@ -589,7 +602,7 @@ export default function VizPanel({ viz, data, onOpen, onPick }: { viz: Viz; data
     case "checklist":
       return <Checklist d={data} onPick={onPick} />;
     case "not_documented":
-      return <NotDocumented d={data} />;
+      return <NotDocumented d={data} onOpen={onOpen} />;
     case "comparison":
       return data.systems || data.products ? <Comparison d={data} onOpen={onOpen} /> : null;
     case "vision_candidates":

@@ -208,5 +208,58 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
                         "doc_id": p[0]["src_doc"], "page": 1})
         return {"mode": "products", "attr": viz.get("attr"), "products": out}
     if t == "not_documented":
-        return {"policy": viz.get("policy"), "item": viz.get("item")}
+        return not_documented(viz, fb_data, route)
     return {}
+
+
+REDIRECT = {
+    "policy:price": ("SFS web shop / SAP / internal sales", "Prices are not part of the technical documents."),
+    "policy:ean": ("SFS web shop / SAP", "EAN / GTIN codes are not part of the technical documents."),
+    "policy:commercial": ("SFS sales / web shop", "Stock and delivery times are not part of the technical documents."),
+    "policy:design": ("SFS Roof Calculator (wind-load design service)", "A wind-load design needs a project calculation."),
+    "out_of_scope": ("SFS product range overview / sales", "Outside the documented SFS flat-roof range."),
+    "unknown_matno": ("check the number on the box label", "This number is not in any product range table."),
+}
+
+
+def _doc_ref(doc_type: str, label: str) -> dict | None:
+    d = T.q("SELECT doc_id, doc_title FROM doc WHERE doc_type=? ORDER BY doc_title LIMIT 1", doc_type)
+    return {"label": label, "value": d[0]["doc_title"], "doc_id": d[0]["doc_id"], "page": 1} if d else None
+
+
+def not_documented(viz: dict, fb_data: dict, route) -> dict:
+    """What was asked vs what IS documented (registry rows with sources) and where to go instead."""
+    pol = viz.get("policy")
+    ent = getattr(route, "ent", {}) if route else {}
+    asked = (ent.get("_question") or "").strip()
+    documented: list[dict] = []
+    if pol in ("policy:price", "policy:ean", "policy:commercial"):
+        for it in ent.get("items") or ([viz["item"]] if viz.get("item") else []):
+            v = T.exists(it)["data"].get("variant")
+            if v:
+                documented += [{"label": f"{v['item']} · Mat.-Nr. (product sheet)", "value": v["mat_no"], **_src(v)},
+                               {"label": f"{v['item']} · packing unit", "value": f"{v['packing_unit']} pcs", **_src(v)}]
+                for a in T.q("SELECT number, catalogue, src_doc, src_page FROM matno WHERE kind='catalogue_artno' AND item=? "
+                             "AND number != ? LIMIT 2", v["item"], v["mat_no"] or ""):
+                    documented.append({"label": f"{v['item']} · Art.-Nr. ({a['catalogue']})", "value": a["number"], **_src(a)})
+        for c in ent.get("codes") or []:
+            if not documented and T.variants_raw(c):
+                lo, hi = T.variants_raw(c)[0], T.variants_raw(c)[-1]
+                documented.append({"label": f"{c} · range", "value": f"{lo['item']} … {hi['item']} ({len(T.variants_raw(c))} variants)", **_src(lo)})
+    elif pol == "policy:design":
+        documented += [x for x in (_doc_ref("pullthrough_xlsx", "isoweld pull-through test values"),
+                                   _doc_ref("eta", "ETA (characteristic values of the fasteners)"),
+                                   _doc_ref("safety_factors", "Partial safety factors used by the Roof Calculator"),
+                                   _doc_ref("roof_calc", "Roof Calculator training")) if x]
+    elif pol == "out_of_scope":
+        ov = T.q("SELECT DISTINCT src_doc, src_page FROM system_matrix LIMIT 1")
+        for fam_, n in [(r["family"], r["n"]) for r in T.q("SELECT family, COUNT(*) n FROM product WHERE private_label IS NULL "
+                                                               "GROUP BY family ORDER BY n DESC")]:
+            documented.append({"label": (fam_ or "other").replace("_", " ") + "s", "value": f"{n} products",
+                               **({"doc_id": ov[0]["src_doc"], "page": ov[0]["src_page"]} if ov else {"doc_id": None, "page": None})})
+    elif pol == "unknown_matno":
+        for n in ent.get("unknown_matnos") or ent.get("matnos") or []:
+            for h in T.near_numbers(n)[:4]:
+                documented.append({"label": f"near number ({h['kind'].replace('_', ' ')})", "value": f"{h['number']} = {h['item']}", **_src(h)})
+    where, why = REDIRECT.get(pol, ("SFS technical support", "Not in the technical documents."))
+    return {"policy": pol, "asked": asked, "why": why, "documented": documented, "redirect": where, "item": viz.get("item")}

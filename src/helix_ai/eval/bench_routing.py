@@ -77,9 +77,9 @@ def main() -> None:
         raise SystemExit("the test split is not used for benchmarking")
     items = [it for sp in a.splits.split(",") for it in load_split(sp)]
     S.warmup()
-    llm.READ_CACHE = False
+    llm.READ_CACHE = llm.WRITE_CACHE = False  # real latency; never overwrite the eval cache
     res = [run_config(c, items, a.judge, a.workers) for c in a.configs.split(",")]
-    llm.READ_CACHE = True
+    llm.READ_CACHE = llm.WRITE_CACHE = True
 
     run = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     key = "correctness_mean" if a.judge else "outcome_accuracy"

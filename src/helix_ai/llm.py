@@ -20,8 +20,11 @@ import httpx
 
 from .config import assert_host_allowed, settings
 
-# Benchmarks set this False to measure real latency; responses are still written to the cache.
+# Benchmarks set READ_CACHE False to measure real latency. They also set WRITE_CACHE False: the gateway is not
+# bit-deterministic at temperature 0, and a benchmark re-sample must not overwrite the answer the eval was scored on
+# (that is how dev FS-X02 changed between v9 and v10 without a code change).
 READ_CACHE = True
+WRITE_CACHE = True
 
 _JSON_MODES = ("json_schema", "json_object", "prompt")
 _json_mode_lock = threading.Lock()
@@ -146,7 +149,7 @@ def chat(
                 res = ChatResult(text=text, model=d.get("model", model), latency_s=latency, cached=False,
                                  usage=d.get("usage") or {}, logprobs=choice.get("logprobs"),
                                  finish_reason=choice.get("finish_reason"), raw=d)
-                if use_cache:
+                if use_cache and WRITE_CACHE:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(json.dumps({"text": res.text, "usage": res.usage, "logprobs": res.logprobs,
                                                 "finish_reason": res.finish_reason, "raw": d}, ensure_ascii=False))

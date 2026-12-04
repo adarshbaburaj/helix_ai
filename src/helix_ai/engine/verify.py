@@ -103,9 +103,30 @@ def check(ans: dict, facts: list[dict], pages: list[dict], question: str, lang: 
             "bad_numbers": bad_nums, "bad_matnos": bad_mat, "bad_codes": bad_codes}
 
 
+def compare_check(ans: dict, v: dict, ent: dict, facts: list[dict]) -> dict:
+    """A comparison must name every compared side and, when the registry knows each side, must answer.
+    Seen (dev FS-X02): the 70B returned outcome no_answer and described only isofast although both systems
+    had a registry fact."""
+    terms = list(dict.fromkeys((ent.get("systems") or []) + (ent.get("codes") or []) + (ent.get("items") or [])))
+    if len(terms) < 2:
+        return v
+    a = _ws(ans.get("answer") or "")
+    left = [t for t in terms if _ws(t) not in a]
+    reg = _ws(" ".join(f["text"] for f in facts if f.get("kind") == "registry"))
+    known = all(_ws(t) in reg for t in terms)
+    extra = []
+    if left:
+        extra.append(f"the comparison leaves out: {', '.join(left)}; describe every compared product and the difference")
+    if known and ans.get("outcome") != "answer":
+        extra.append("the evidence describes every compared product: outcome must be answer")
+    if not extra:
+        return v
+    return {**v, "ok": False, "violations": v["violations"] + extra, "missing": (v.get("missing") or []) + left}
+
+
 def severity(v: dict) -> int:
     """Unsupported numbers / codes / language / empty answers weigh 10 each; each omitted verified fact weighs 1."""
-    safety = [x for x in v["violations"] if not x.startswith("the answer omits")]
+    safety = [x for x in v["violations"] if not x.startswith(("the answer omits", "the comparison leaves out"))]
     return 10 * len(safety) + len(v.get("missing") or [])
 
 

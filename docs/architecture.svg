@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" font-family="Helvetica, Arial, sans-serif" font-size="12">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+    <style>
+      .box{fill:#fff;stroke:#555;stroke-width:1.2}
+      .s0{fill:#e8f3ea;stroke:#3c8a4f;stroke-width:1.2}
+      .llm{fill:#fdeee3;stroke:#c8692a;stroke-width:1.2}
+      .ret{fill:#e7eef8;stroke:#3b6fb3;stroke-width:1.2}
+      .grp{fill:none;stroke:#999;stroke-dasharray:5 4}
+      .t{font-weight:bold;font-size:13px}
+      .s{fill:#555;font-size:11px}
+      .ln{stroke:#444;stroke-width:1.3;fill:none;marker-end:url(#a)}
+      .dl{stroke:#888;stroke-width:1.2;fill:none;stroke-dasharray:4 3;marker-end:url(#a)}
+    </style>
+  </defs>
+
+  <!-- inputs -->
+  <text x="20" y="24" class="t">Inputs</text>
+  <rect x="20" y="34" width="150" height="40" rx="6" class="box"/><text x="95" y="51" text-anchor="middle" class="t">Dashboard</text><text x="95" y="66" text-anchor="middle" class="s">text · photo · mic</text>
+  <rect x="190" y="34" width="150" height="40" rx="6" class="box"/><text x="265" y="51" text-anchor="middle" class="t">Batch CLI</text><text x="265" y="66" text-anchor="middle" class="s">question xlsx → answers xlsx</text>
+  <rect x="360" y="34" width="150" height="40" rx="6" class="box"/><text x="435" y="51" text-anchor="middle" class="t">Glasses / phone</text><text x="435" y="66" text-anchor="middle" class="s">WS /ws/session</text>
+
+  <!-- API -->
+  <rect x="20" y="100" width="490" height="44" rx="6" class="box"/>
+  <text x="265" y="118" text-anchor="middle" class="t">FastAPI  (api/main.py)  ·  pipeline.ask()</text>
+  <text x="265" y="134" text-anchor="middle" class="s">perceive: photo → label text (Apertus VLM) · audio → text (STT)</text>
+  <path d="M95,74 V100" class="ln"/><path d="M265,74 V100" class="ln"/><path d="M435,74 V100" class="ln"/>
+
+  <!-- engine group -->
+  <rect x="10" y="160" width="940" height="330" rx="10" class="grp"/>
+  <text x="22" y="180" class="t">Knowledge engine  (src/helix_ai, one container)</text>
+
+  <rect x="30" y="195" width="140" height="48" rx="6" class="box"/><text x="100" y="215" text-anchor="middle" class="t">1 normalise</text><text x="100" y="232" text-anchor="middle" class="s">codes · mat. nos · lang</text>
+  <rect x="200" y="195" width="150" height="48" rx="6" class="s0"/><text x="275" y="215" text-anchor="middle" class="t">2 router (rules)</text><text x="275" y="232" text-anchor="middle" class="s">15 intents · policies</text>
+  <rect x="380" y="195" width="170" height="48" rx="6" class="s0"/><text x="465" y="215" text-anchor="middle" class="t">3 facts (System 0)</text><text x="465" y="232" text-anchor="middle" class="s">registry tools, SQLite</text>
+  <path d="M265,144 V170 H100 V195" class="ln"/>
+  <path d="M170,219 H200" class="ln"/><path d="M350,219 H380" class="ln"/>
+
+  <rect x="590" y="195" width="340" height="48" rx="6" class="ret"/><text x="760" y="215" text-anchor="middle" class="t">4 retrieve</text><text x="760" y="232" text-anchor="middle" class="s">BM25 (FTS5) ∪ BGE-M3 → RRF → bge-reranker-v2-m3 · priors</text>
+  <path d="M550,219 H590" class="ln"/>
+
+  <!-- decision -->
+  <polygon points="465,265 575,295 465,325 355,295" class="box"/>
+  <text x="465" y="292" text-anchor="middle" class="t">certain intent?</text><text x="465" y="307" text-anchor="middle" class="s">templates.certain</text>
+  <path d="M465,243 V265" class="ln"/>
+  <path d="M760,243 V280 H575" class="dl"/>
+
+  <rect x="40" y="272" width="230" height="46" rx="6" class="s0"/><text x="155" y="291" text-anchor="middle" class="t">5a template (no LLM)</text><text x="155" y="307" text-anchor="middle" class="s">DE/EN/FR/IT · registry values · ≈0.02 s</text>
+  <path d="M355,295 H270" class="ln"/><text x="312" y="288" text-anchor="middle" class="s">yes</text>
+
+  <rect x="600" y="300" width="330" height="62" rx="6" class="llm"/>
+  <text x="765" y="320" text-anchor="middle" class="t">5b Apertus v1.5 (JSON contract, temp 0)</text>
+  <text x="765" y="337" text-anchor="middle" class="s">8B: deterministic intents · 70B: open questions, repair</text>
+  <text x="765" y="352" text-anchor="middle" class="s">70B cap 25 s → 8B fallback · disk cache data/cache</text>
+  <path d="M465,325 V331 H600" class="ln"/><text x="530" y="345" text-anchor="middle" class="s">no</text>
+
+  <rect x="300" y="390" width="330" height="48" rx="6" class="s0"/>
+  <text x="465" y="410" text-anchor="middle" class="t">6 verifier (code)</text>
+  <text x="465" y="427" text-anchor="middle" class="s">quotes · numbers · mat. nos · codes · pages · language</text>
+  <path d="M155,318 V414 H300" class="ln"/>
+  <path d="M765,362 V414 H630" class="ln"/>
+  <path d="M680,438 C720,470 820,420 800,366" class="dl"/><text x="790" y="462" class="s">1 repair round (70B)</text>
+
+  <rect x="300" y="450" width="330" height="32" rx="6" class="box"/>
+  <text x="465" y="471" text-anchor="middle" class="t">7 render: answer + citations + confidence + viz spec</text>
+  <path d="M465,438 V450" class="ln"/>
+
+  <!-- outputs -->
+  <rect x="270" y="510" width="670" height="72" rx="6" class="box"/>
+  <text x="605" y="530" text-anchor="middle" class="t">Outputs</text>
+  <text x="605" y="550" text-anchor="middle" class="s">Dashboard: answer card, source page viewer with highlighted row, tables / matrices / charts (registry values only)</text>
+  <text x="605" y="568" text-anchor="middle" class="s">Batch xlsx: Answer · Sources · Confidence · Outcome · Response time  ·  optional voice line (TTS_PROVIDER, default none)</text>
+  <path d="M465,482 V510" class="ln"/>
+
+  <!-- data store side -->
+  <rect x="590" y="100" width="340" height="44" rx="6" class="box"/>
+  <text x="760" y="118" text-anchor="middle" class="t">data/ (mounted volume, gitignored)</text>
+  <text x="760" y="134" text-anchor="middle" class="s">raw/ SFS zip → parsed/ pages → registry.sqlite · index/ · cache/</text>
+  <path d="M700,144 V195" class="dl"/><path d="M620,144 L530,195" class="dl"/>
+
+  <!-- legend -->
+  <rect x="20" y="502" width="12" height="12" class="s0"/><text x="38" y="512" class="s">deterministic code</text>
+  <rect x="20" y="526" width="12" height="12" class="ret"/><text x="38" y="536" class="s">open-weights retrieval models</text>
+  <rect x="20" y="550" width="12" height="12" class="llm"/><text x="38" y="560" class="s">Apertus (only LLM writing text)</text>
+</svg>

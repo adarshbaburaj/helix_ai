@@ -146,6 +146,13 @@ def confirm_numbers(question: str, misread: list[dict], lang: str | None = None)
                     "misread": misread}, 0, v)
 
 
+def _verify(ans: dict, fb, pages: list[dict], question: str, lang: str, ro) -> dict:
+    v = V.check(ans, fb.items, pages, question, lang, ro.intent)
+    if ro.intent == "compare":
+        v = V.compare_check(ans, v, ro.ent, fb.items)
+    return v
+
+
 def ask(question: str, lang: str | None = None, context: dict | None = None) -> dict:
     T: dict = {}
     t0 = time.perf_counter()
@@ -214,7 +221,7 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
         trace["llm_calls"].append({"model": res.model, "latency_s": round(res.latency_s, 2), "cached": res.cached})
         T["t_llm"] = time.perf_counter() - t3
         t4 = time.perf_counter()
-        v = V.check(ans, fb.items, pages, question, lang, ro.intent)
+        v = _verify(ans, fb, pages, question, lang, ro)
         V.log(question, v, "first")
         if not v["ok"]:
             repairs = 1
@@ -224,7 +231,7 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
                                       deadline=deadline_for(rmodel))
                 trace["llm_calls"].append({"model": res2.model, "latency_s": round(res2.latency_s, 2), "cached": res2.cached,
                                            "repair": True})
-                v2 = V.check(ans2, fb.items, pages, question, lang, ro.intent)
+                v2 = _verify(ans2, fb, pages, question, lang, ro)
                 V.log(question, v2, "repair")
                 if v2["ok"] or V.severity(v2) < V.severity(v):
                     ans, v = ans2, v2

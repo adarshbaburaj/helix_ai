@@ -438,5 +438,25 @@
     "verifier_repairs": 1,
     "no_llm_share": 0.4,
     "llm_timeouts_70b": 0
+  },
+  {
+    "run": "20261205_003046_dev",
+    "split": "dev",
+    "tag": "v11 compare check (every compared side named; answer when registry knows all sides); bench no longer writes the eval cache",
+    "judge": true,
+    "n": 20,
+    "outcome_accuracy": 0.85,
+    "correct_2": 0.75,
+    "correctness_mean": 1.65,
+    "must_have_recall": 0.91,
+    "must_not_violations": 1,
+    "src_doc_accuracy": 1.0,
+    "src_page_accuracy": 1.0,
+    "latency_p50_s": 6.59,
+    "latency_p95_s": 12.94,
+    "verifier_claims_dropped": 6,
+    "verifier_repairs": 2,
+    "no_llm_share": 0.4,
+    "llm_timeouts_70b": 0
   }
 ]

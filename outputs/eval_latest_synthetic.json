@@ -1,0 +1,1223 @@
+{
+  "run": "20261204_190118_synthetic",
+  "split": "synthetic",
+  "summary": {
+    "n": 45,
+    "outcome_accuracy": {
+      "k": 45,
+      "n": 45,
+      "rate": 1.0,
+      "ci95": [
+        0.92,
+        1.0
+      ]
+    },
+    "correct_2": {
+      "k": 0,
+      "n": 0,
+      "rate": null,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "correctness_mean": null,
+    "must_have_recall": 0.98,
+    "must_not_violations": 0,
+    "src_doc_accuracy": {
+      "k": 45,
+      "n": 45,
+      "rate": 1.0,
+      "ci95": [
+        0.92,
+        1.0
+      ]
+    },
+    "src_page_accuracy": {
+      "k": 45,
+      "n": 45,
+      "rate": 1.0,
+      "ci95": [
+        0.92,
+        1.0
+      ]
+    },
+    "latency_p50_s": 1.93,
+    "latency_p95_s": 43.26,
+    "verifier_claims_dropped": 2,
+    "verifier_repairs": 30
+  },
+  "tag": "v6 synth: registry-only mat. nos for lookup/policy, no extra pages for item lookups, price/EAN coverage",
+  "rows": [
+    {
+      "id": "SYN-001",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 26.526,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet LBS-8,0,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-002",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 30.929,
+      "claims_dropped": 1,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet DT-6,3,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-003",
+      "lang": "FR",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 31.422,
+      "claims_dropped": 1,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet TPR-6,3,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-004",
+      "lang": "IT",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 9.054,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet MW-40-FH,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-005",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 26.683,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-006",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 29.124,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-007",
+      "lang": "FR",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 43.262,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet RP48n,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-008",
+      "lang": "IT",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 26.688,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-S-4,8,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-009",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 32.815,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet TI-T25-6,3,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-010",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 70.447,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet RP75n,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-011",
+      "lang": "FR",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 69.228,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-012",
+      "lang": "IT",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 7.136,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet R50-LN,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-013",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 0.017,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup_matno",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet IR2-4,8,",
+          "page": 3
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-014",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 0.011,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup_matno",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-4,8,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-015",
+      "lang": "FR",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 0.008,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "lookup_matno",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-S-4,8,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-016",
+      "lang": "IT",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 0.01,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup_matno",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet TS-6,0,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-017",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 0.011,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "lookup_matno",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet TS-6,0,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-018",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 0.01,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "lookup_matno",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-019",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.018,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet IR2-S-4,8,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-020",
+      "lang": "EN",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.018,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-S-4,8,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-021",
+      "lang": "FR",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.016,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet R50-LN,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-022",
+      "lang": "IT",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.014,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet TIA-T25-6,3,",
+          "page": 2
+        }
+      ],
+      "det_hit": 0,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 0,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-023",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.018,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-024",
+      "lang": "EN",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.016,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet DT-4,8,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-025",
+      "lang": "FR",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.016,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet TPA50n,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-026",
+      "lang": "IT",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.016,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet LBS-8,0,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-027",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 0.016,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "false_premise",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet TPR-6,3,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-028",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 2.57,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "not_intended",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet DT-14-4,8,",
+          "page": 1
+        }
+      ],
+      "det_hit": 0,
+      "det_total": 0,
+      "det_forbid_violated": false,
+      "must_have_hit": 0,
+      "must_have_total": 0,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-029",
+      "lang": "EN",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 2.298,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "not_intended",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet IR3-4,8,",
+          "page": 1
+        }
+      ],
+      "det_hit": 0,
+      "det_total": 0,
+      "det_forbid_violated": false,
+      "must_have_hit": 0,
+      "must_have_total": 0,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-030",
+      "lang": "FR",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 1.881,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "not_intended",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet LBS-8,0,",
+          "page": 1
+        }
+      ],
+      "det_hit": 0,
+      "det_total": 0,
+      "det_forbid_violated": false,
+      "must_have_hit": 0,
+      "must_have_total": 0,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-031",
+      "lang": "IT",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 1.521,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "not_intended",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet DT-14-4,8,",
+          "page": 1
+        }
+      ],
+      "det_hit": 0,
+      "det_total": 0,
+      "det_forbid_violated": false,
+      "must_have_hit": 0,
+      "must_have_total": 0,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-032",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 1.547,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "not_intended",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BSA-N-4,8,",
+          "page": 1
+        }
+      ],
+      "det_hit": 0,
+      "det_total": 0,
+      "det_forbid_violated": false,
+      "must_have_hit": 0,
+      "must_have_total": 0,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-033",
+      "lang": "EN",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 1.899,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "not_intended",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet IR3-4,8,",
+          "page": 1
+        }
+      ],
+      "det_hit": 0,
+      "det_total": 0,
+      "det_forbid_violated": false,
+      "must_have_hit": 0,
+      "must_have_total": 0,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-034",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 7.215,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "policy:price",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet RP50n,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-035",
+      "lang": "EN",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 7.495,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "policy:ean",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet DT-S-4,8,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-036",
+      "lang": "FR",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 8.655,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "policy:price",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-S-6,1,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-037",
+      "lang": "IT",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 7.606,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "policy:ean",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet RP75n,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-038",
+      "lang": "DE",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 7.944,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "policy:price",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet RP50n,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-039",
+      "lang": "EN",
+      "expected_outcome": "no_answer",
+      "bot_outcome": "no_answer",
+      "t_total": 7.489,
+      "claims_dropped": 0,
+      "repairs": 1,
+      "route": "policy:ean",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet ID-70×70,",
+          "page": 2
+        }
+      ],
+      "det_hit": 1,
+      "det_total": 1,
+      "det_forbid_violated": false,
+      "must_have_hit": 1,
+      "must_have_total": 1,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-040",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 2.268,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "install",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-S-6,1,",
+          "page": 5
+        }
+      ],
+      "det_hit": 2,
+      "det_total": 2,
+      "det_forbid_violated": false,
+      "must_have_hit": 2,
+      "must_have_total": 2,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-041",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 2.91,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "install",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet IR2-4,8,",
+          "page": 4
+        }
+      ],
+      "det_hit": 2,
+      "det_total": 2,
+      "det_forbid_violated": false,
+      "must_have_hit": 2,
+      "must_have_total": 2,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-042",
+      "lang": "FR",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 1.88,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "install",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-6,1,",
+          "page": 5
+        }
+      ],
+      "det_hit": 2,
+      "det_total": 2,
+      "det_forbid_violated": false,
+      "must_have_hit": 2,
+      "must_have_total": 2,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-043",
+      "lang": "IT",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 1.925,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "install",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS3-4,8,",
+          "page": 5
+        }
+      ],
+      "det_hit": 2,
+      "det_total": 2,
+      "det_forbid_violated": false,
+      "must_have_hit": 2,
+      "must_have_total": 2,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-044",
+      "lang": "DE",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 1.773,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "install",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet IWF-5,2,",
+          "page": 4
+        }
+      ],
+      "det_hit": 2,
+      "det_total": 2,
+      "det_forbid_violated": false,
+      "must_have_hit": 2,
+      "must_have_total": 2,
+      "must_not_violated": false
+    },
+    {
+      "id": "SYN-045",
+      "lang": "EN",
+      "expected_outcome": "answer",
+      "bot_outcome": "answer",
+      "t_total": 1.613,
+      "claims_dropped": 0,
+      "repairs": 0,
+      "route": "install",
+      "outcome_ok": true,
+      "src_applicable": true,
+      "src_doc_hit": true,
+      "src_page_hit": true,
+      "gold_sources": [
+        {
+          "title": "Product Sheet BS-4,8,",
+          "page": 5
+        }
+      ],
+      "det_hit": 2,
+      "det_total": 2,
+      "det_forbid_violated": false,
+      "must_have_hit": 2,
+      "must_have_total": 2,
+      "must_not_violated": false
+    }
+  ]
+}

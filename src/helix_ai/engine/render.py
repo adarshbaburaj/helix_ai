@@ -1,0 +1,114 @@
+"""Render (SPEC §6.7): SFS reviewed-answer text format, voice line, and visualisation data (registry values only)."""
+from __future__ import annotations
+
+import json
+import re
+
+from ..normalize import swiss_spelling
+from ..registry import tools as T
+
+LABELS = {
+    "de": {"src": "Quellen", "conf": "KI Konfidenz", "high": "Hoch", "medium": "Mittel", "low": "Niedrig", "dash": "Details auf dem Dashboard."},
+    "en": {"src": "Sources", "conf": "AI Confidence", "high": "High", "medium": "Medium", "low": "Low", "dash": "Details on the dashboard."},
+    "fr": {"src": "Sources", "conf": "Confiance IA", "high": "élevée", "medium": "moyenne", "low": "faible", "dash": "Détails sur le tableau de bord."},
+    "it": {"src": "Fonti", "conf": "Confidenza IA", "high": "alta", "medium": "media", "low": "bassa", "dash": "Dettagli sulla dashboard."},
+}
+
+
+def confidence_label(conf: str, lang: str) -> str:
+    L = LABELS.get(lang, LABELS["en"])
+    sep = " : " if lang == "fr" else ": "
+    return f"{L['conf']}{sep}{L.get(conf, conf)}"
+
+
+def sfs_text(answer: str, citations: list[dict], follow_up: str | None, conf: str, lang: str) -> str:
+    L = LABELS.get(lang, LABELS["en"])
+    parts = [answer.strip()]
+    if citations:
+        parts.append("")
+        parts.append(f"{L['src']}: " + "; ".join(dict.fromkeys(c["citation"] for c in citations)))
+    if follow_up:
+        parts.append(follow_up.strip())
+    parts.append(confidence_label(conf, lang))
+    t = "\n".join(parts)
+    return swiss_spelling(t) if lang == "de" else t
+
+
+def voice_line(answer: str, lang: str) -> str:
+    s = re.split(r"(?<=[.!?])\s+", answer.strip())
+    line = " ".join(s[:2])
+    line = re.sub(r"\s*\([^)]*\)", "", line)  # no citations / parentheticals in speech
+    return f"{line} {LABELS.get(lang, LABELS['en'])['dash']}".strip()
+
+
+# ------------------------------------------------------------------ visualisation data (registry only)
+
+def _src(r: dict) -> dict:
+    return {"doc_id": r.get("src_doc"), "page": r.get("src_page")}
+
+
+def viz_data(viz: dict, fb_data: dict, route) -> dict:
+    t = viz.get("type")
+    if t == "product_table":
+        rows = fb_data.get("variants") or (T.variants_raw(viz["keys"][0]) if viz.get("keys") else [])
+        out = [{"item": r["item"], "length_mm": r["length_mm"], "tl_mm": r.get("tl_mm"), "packing_unit": r["packing_unit"],
+                "mat_no": r["mat_no"], "description": r.get("description"), "colour": r.get("colour"),
+                "discontinued": bool(r.get("discontinued")), **_src(r)} for r in rows]
+        return {"rows": out, "highlight": viz.get("highlight", []), "ghost": viz.get("ghost"),
+                "ghost_length": viz.get("ghost_length")}
+    if t == "compat_matrix":
+        keys = viz.get("keys") or []
+        subs = viz.get("substrates") or ["steel", "timber", "concrete", "aerated_concrete"]
+        cells = []
+        for k in keys:
+            ss = T.q("SELECT substrate, source, src_doc, src_page FROM substrate_support WHERE code=?", k)
+            for s in subs:
+                hit = [x for x in ss if x["substrate"] == s]
+                status = "documented" if hit else ("not_documented" if ss else "unknown")
+                cells.append({"code": k, "substrate": s, "status": status,
+                              **(_src(hit[0]) if hit else {"doc_id": None, "page": None})})
+        return {"codes": keys, "substrates": subs, "cells": cells, "highlight": viz.get("highlight")}
+    if t == "selection":
+        d = fb_data.get("selection") or {}
+        b = d.get("best")
+        pick = lambda r: {k: r.get(k) for k in ("fastener_item", "sleeve_type", "sleeve_length_mm", "clamp_min_mm",  # noqa: E731
+                                                "clamp_max_mm", "src_doc", "src_page", "f_matno", "f_pu", "f_doc", "f_page")}
+        return {"substrate": d.get("substrate"), "buildup_mm": d.get("buildup_mm"), "best": pick(b) if b else None,
+                "sleeve_items": [{"item": v["item"], "mat_no": v["mat_no"], "packing_unit": v["packing_unit"], **_src(v)}
+                                 for v in d.get("sleeve_items", [])],
+                "alternatives": [pick(a) for a in d.get("alternatives", [])],
+                "preassembled": [{"item": p["item"], "cl_min_mm": p["cl_min_mm"], "cl_max_mm": p["cl_max_mm"],
+                                  "mat_no": p["mat_no"], **_src(p)} for p in d.get("preassembled", [])],
+                "schematic": True}
+    if t == "range_chart" and viz.get("metric") == "rpm":
+        rows = fb_data.get("install") or []
+        bars = []
+        for r in rows:
+            if r["param"] == "rpm_range":
+                lo, hi = [int(x) for x in re.findall(r"\d+", r["value"])[:2]]
+                bars.append({"label": r["substrate"], "min": lo, "max": hi, "unit": "rpm", **_src(r)})
+        extra = [{"param": r["param"], "value": r["value"], "unit": r["unit"], **_src(r)} for r in rows if r["param"] != "rpm_range"]
+        return {"bars": bars, "requirements": extra, "highlight": viz.get("highlight_substrate"), "code": (viz.get("keys") or [None])[0]}
+    if t == "range_chart" and viz.get("metric") == "pullthrough":
+        rows = fb_data.get("pullthrough") or []
+        by = {}
+        for r in rows:
+            by.setdefault(r["thickness_mm"], []).append(r["limited_value_n"] or r["design_value_n"])
+        pts = [{"thickness_mm": k, "n_membranes": len(v), "min_n": min(v), "max_n": max(v)} for k, v in sorted(by.items())]
+        return {"membrane": viz.get("membrane"), "asked_thickness_mm": viz.get("thickness"), "tested": pts,
+                "doc": T.q("SELECT doc_id FROM doc WHERE doc_type='pullthrough_xlsx'")[0]["doc_id"]}
+    if t == "checklist":
+        picks = {}
+        if "sleeve_code" in viz.get("missing", []):
+            picks["sleeve_code"] = [r["code"] for r in T.q("SELECT code FROM product WHERE family='sleeve' AND private_label IS NULL")]
+        if "fastener_code" in viz.get("missing", []) or "product_code" in viz.get("missing", []):
+            picks["fastener_code"] = [r["code"] for r in T.q("SELECT code FROM product WHERE family='fastener' AND private_label IS NULL")]
+        if "substrate" in viz.get("missing", []):
+            picks["substrate"] = ["steel", "timber", "concrete", "aerated_concrete"]
+        return {"missing": viz.get("missing", []), "quick_picks": picks}
+    if t == "comparison" and viz.get("systems"):
+        mx = T.q("SELECT DISTINCT system, system_type, subsystem, component_type, component, purpose, src_doc, src_page FROM system_matrix")
+        return {"systems": {s: [m for m in mx if m["system"] == s] for s in viz["systems"]}}
+    if t == "not_documented":
+        return {"policy": viz.get("policy"), "item": viz.get("item")}
+    return {}

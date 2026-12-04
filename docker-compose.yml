@@ -1,0 +1,11 @@
+services:
+  helix:
+    build: .
+    image: helix_ai:latest
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data        # SFS documents + derived index (gitignored, never in the image)
+      - ./outputs:/app/outputs  # eval reports, batch answers
+    restart: unless-stopped

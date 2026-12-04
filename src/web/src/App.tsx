@@ -1,0 +1,230 @@
+import { useEffect, useRef, useState } from "react";
+import { ask, askMultimodal, AskResult } from "./api";
+import SourceViewer, { SourceRef } from "./components/SourceViewer";
+import VizPanel from "./components/Viz";
+import { AnswerCard, Copilot, EvalTab, Session, Trace } from "./components/Panels";
+
+const TABS = ["Ask", "Selection copilot", "Evaluation", "Glasses session"] as const;
+type Tab = (typeof TABS)[number];
+
+const EXAMPLES = [
+  "Welche Drehzahl und welches Gerät empfiehlt SFS zum Setzen der BS-6,1 in Holz?",
+  "Bitte die Materialnummer für die BS-6,1×320.",
+  "Quelle est la valeur d'arrachement d'une membrane PVC de 2,0 mm avec isoweld ?",
+  "Welche TIA und Tüllenlänge brauche ich für 250 mm Aufbau auf Beton?",
+  "What is the difference between isofast, isotak and isoweld?",
+  "Passt die Tülle auf unsere Schraube?",
+];
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>("Ask");
+  const [q, setQ] = useState("");
+  const [lang, setLang] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [res, setRes] = useState<AskResult | null>(null);
+  const [refs, setRefs] = useState<SourceRef[]>([]);
+  const [active, setActive] = useState(0);
+  const [live, setLive] = useState(false);
+  const [feed, setFeed] = useState<{ ts: number; source: string; result: AskResult }[]>([]);
+  const [rec, setRec] = useState<MediaRecorder | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const show = (r: AskResult) => {
+    setRes(r);
+    const rs = r.citations.filter((c) => c.page).map((c) => ({ doc_id: c.doc_id, page: c.page as number, quote: c.quote, label: c.citation }));
+    setRefs(rs);
+    setActive(0);
+  };
+
+  const run = async (question: string) => {
+    if (!question.trim()) return;
+    setQ(question);
+    setBusy(true);
+    setErr(null);
+    setTab("Ask");
+    try {
+      show(await ask(question, lang || undefined));
+    } catch (e: any) {
+      setErr(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runMultimodal = async (fd: FormData) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      if (q) fd.append("text", q);
+      if (lang) fd.append("lang", lang);
+      fd.append("source", "dashboard");
+      const r = await askMultimodal(fd);
+      setQ(r.question);
+      show(r);
+    } catch (e: any) {
+      setErr(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openSource = (s: SourceRef) => {
+    const i = refs.findIndex((r) => r.doc_id === s.doc_id && r.page === s.page && r.quote === s.quote);
+    if (i >= 0) return setActive(i);
+    setRefs([...refs, s]);
+    setActive(refs.length);
+  };
+
+  const toggleMic = async () => {
+    if (rec) {
+      rec.stop();
+      setRec(null);
+      return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mr = new MediaRecorder(stream);
+    const chunks: Blob[] = [];
+    mr.ondataavailable = (e) => chunks.push(e.data);
+    mr.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const fd = new FormData();
+      fd.append("audio", new Blob(chunks, { type: mr.mimeType }), "question.webm");
+      runMultimodal(fd);
+    };
+    mr.start();
+    setRec(mr);
+  };
+
+  useEffect(() => {
+    let ws: WebSocket | null = null;
+    let stop = false;
+    const connect = () => {
+      ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/session`);
+      ws.onopen = () => setLive(true);
+      ws.onclose = () => {
+        setLive(false);
+        if (!stop) setTimeout(connect, 2000);
+      };
+      ws.onmessage = (m) => {
+        const msg = JSON.parse(m.data);
+        if (msg.type === "answer" && msg.source !== "dashboard") {
+          setFeed((f) => [{ ts: msg.ts, source: msg.source, result: msg.result }, ...f].slice(0, 50));
+          show(msg.result);
+        }
+      };
+    };
+    connect();
+    return () => {
+      stop = true;
+      ws?.close();
+    };
+  }, []);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <header className="bg-zinc-900 text-white px-5 py-3 flex flex-wrap items-center gap-3">
+        <div className="font-bold tracking-tight mr-2">
+          helix<span className="text-amber-400">.</span>
+          <span className="text-xs font-normal text-zinc-400 ml-2">SFS field engineer assistant · Apertus</span>
+        </div>
+        <form
+          className="flex-1 flex gap-2 min-w-[320px]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(q);
+          }}
+        >
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Ask in DE / EN / FR / IT, e.g. Welche Drehzahl für BS-6,1 in Holz?"
+            className="flex-1 rounded px-3 py-2 text-zinc-900 bg-white"
+          />
+          <button disabled={busy} className="px-4 rounded bg-amber-500 text-zinc-900 font-semibold disabled:opacity-50">
+            {busy ? "…" : "Ask"}
+          </button>
+        </form>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const fd = new FormData();
+            fd.append("image", f);
+            runMultimodal(fd);
+            e.target.value = "";
+          }}
+        />
+        <button onClick={() => fileRef.current?.click()} className="px-3 py-2 rounded bg-zinc-700 hover:bg-zinc-600 text-sm" title="photo of a label or part">
+          📷 Photo
+        </button>
+        <button onClick={toggleMic} className={`px-3 py-2 rounded text-sm ${rec ? "bg-red-600" : "bg-zinc-700 hover:bg-zinc-600"}`}>
+          🎙 {rec ? "Stop" : "Mic"}
+        </button>
+        <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded px-2 py-2 text-zinc-900 text-sm bg-white">
+          <option value="">lang: auto</option>
+          <option value="de">DE</option>
+          <option value="en">EN</option>
+          <option value="fr">FR</option>
+          <option value="it">IT</option>
+        </select>
+        <span className={`text-xs flex items-center gap-1 ${live ? "text-emerald-400" : "text-zinc-500"}`}>● {live ? "glasses live" : "offline"}</span>
+      </header>
+
+      <nav className="bg-white border-b border-zinc-200 px-5 flex gap-1">
+        {TABS.map((t) => (
+          <button key={t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm border-b-2 ${tab === t ? "border-amber-500 font-semibold" : "border-transparent text-zinc-500"}`}>
+            {t}
+            {t === "Glasses session" && feed.length > 0 ? ` (${feed.length})` : ""}
+          </button>
+        ))}
+      </nav>
+
+      <main className="flex-1 p-5">
+        {err && <div className="mb-3 p-3 rounded bg-red-50 border border-red-200 text-sm text-red-800">{err}</div>}
+        {tab === "Ask" && (
+          <div className="flex flex-col gap-4">
+            {!res && (
+              <div className="bg-white rounded-lg border border-zinc-200 p-4">
+                <div className="text-sm text-zinc-600 mb-2">Try:</div>
+                <div className="flex flex-wrap gap-2">
+                  {EXAMPLES.map((e) => (
+                    <button key={e} onClick={() => run(e)} className="text-sm text-left px-3 py-1.5 rounded border border-zinc-300 hover:bg-amber-50">
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {res && (
+              <>
+                <div className="grid lg:grid-cols-2 gap-4 items-stretch">
+                  <div className="flex flex-col gap-4">
+                    {res.image_url && <img src={res.image_url} className="max-h-48 self-start rounded border" alt="captured" />}
+                    <AnswerCard r={res} onOpen={openSource} onAsk={run} />
+                    <VizPanel viz={res.viz} data={res.viz_data} onOpen={openSource} onPick={(s) => run(`${res.question} ${s}`)} />
+                  </div>
+                  <div className="bg-white rounded-lg border border-zinc-200 shadow-sm h-[78vh] sticky top-4 overflow-hidden">
+                    <SourceViewer refs={refs} active={active} setActive={setActive} />
+                  </div>
+                </div>
+                <Trace r={res} />
+              </>
+            )}
+          </div>
+        )}
+        {tab === "Selection copilot" && <Copilot onOpen={(s) => (openSource(s), setTab("Ask"))} />}
+        {tab === "Evaluation" && <EvalTab />}
+        {tab === "Glasses session" && <Session feed={feed} onSelect={(r) => (show(r), setTab("Ask"))} />}
+      </main>
+      <footer className="px-5 py-2 text-[11px] text-zinc-500">
+        Answers are generated by Apertus from SFS documents and checked by code. Not a basis for engineering decisions: verify with SFS technical support.
+      </footer>
+    </div>
+  );
+}

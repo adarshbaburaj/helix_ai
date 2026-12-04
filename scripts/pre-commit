@@ -1,0 +1,11 @@
+#!/bin/sh
+# Block commits that would publish SFS documents, extracted text, embeddings or answer traces (Hack Apertus rule).
+bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^data/|\.sqlite3?$|\.db$|\.npy$|\.faiss$|\.parquet$|outputs/.*(answers_|traces_|verifier_log|registry_rejects|feedback)|^outputs/.*\.xlsx$|\.(pdf|docx|pptx|srt)$' | grep -vE '^(TeamName_Report|.*_Report)\.pdf$|^slides/|^docs/.*\.pdf$')
+if [ -n "$bad" ]; then
+  echo "pre-commit: refusing to commit SFS data / derived artefacts:"; echo "$bad" | sed 's/^/  /'
+  echo "(see docs/SPEC.md §1: never commit SFS documents, extracted text or embeddings)"; exit 1
+fi
+# no secrets
+if git diff --cached -U0 | grep -E '^\+.*(LLM_API_KEY|ELEVENLABS_API_KEY)=[A-Za-z0-9_\-]{8,}' >/dev/null; then
+  echo "pre-commit: an API key appears in the staged diff"; exit 1
+fi

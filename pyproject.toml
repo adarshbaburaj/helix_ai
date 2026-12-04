@@ -1,0 +1,55 @@
+[project]
+name = "helix_ai"
+version = "0.1.0"
+description = "helix_ai: trusted, cited answers from SFS technical product documentation, powered by Apertus (Hack Apertus Basel 2026)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "python-dotenv>=1.0",
+    "rapidfuzz>=3.9",
+    "openpyxl>=3.1",
+    "pandas>=2.2",
+    "pyarrow>=16",
+    "pypdfium2>=4.30",
+    "python-docx>=1.1",
+    "python-pptx>=1.0",
+    "datasketch>=1.6",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "python-multipart>=0.0.9",
+    "pillow>=10.4",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+# Heavy, open-weights retrieval/parsing models. Installed with: uv sync --extra ml
+ml = [
+    "sentence-transformers>=3.0",
+    "torch>=2.4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/helix_ai"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+# Linux (Docker) gets CPU-only torch; macOS keeps the PyPI wheel with MPS.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

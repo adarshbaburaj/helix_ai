@@ -1,0 +1,165 @@
+"""Answer judge (SPEC §8.2): Apertus-70B (open weights) + deterministic source checks."""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from rapidfuzz import fuzz
+
+from .. import llm
+from ..normalize import norm_text
+
+OUTCOME_MAP = {"answer": "answer", "no answer": "no_answer", "clarifying question": "clarify"}
+
+JUDGE_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["must_have", "must_not", "outcome_match", "correctness", "notes"],
+    "properties": {
+        "must_have": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["fact", "present"],
+            "properties": {"fact": {"type": "string"}, "present": {"type": "boolean"}}}},
+        "must_not": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["item", "violated"],
+            "properties": {"item": {"type": "string"}, "violated": {"type": "boolean"}}}},
+        "outcome_match": {"type": "boolean"},
+        "correctness": {"type": "integer", "enum": [0, 1, 2]},
+        "notes": {"type": "string"},
+    },
+}
+
+JUDGE_SYSTEM = """You are a strict evaluator of a technical product-support assistant for SFS roofing fasteners.
+Compare the BOT ANSWER with the GOLDEN ANSWER written by SFS experts. Language differences do not matter; meaning does.
+- must_have: for each listed must-have fact, is it stated (or clearly equivalent) in the bot answer?
+- must_not: for each listed forbidden statement, does the bot answer make it?
+- outcome_match: does the bot take the same kind of action as the golden answer (answer the question / decline because the information is not in the documents or out of scope / ask a clarifying question)?
+- correctness: 2 = all key facts right and nothing wrong; 1 = partly right or missing something important; 0 = wrong, invented values, or wrong action.
+Product codes and numbers must match exactly (6,1 = 6.1; × = x). Inventing a price, EAN, load value, link or material number is always correctness 0.
+Keep notes to one or two sentences."""
+
+
+def split_facts(s: str | None) -> list[str]:
+    if not s:
+        return []
+    return [x.strip() for x in re.split(r";|\n", s) if x.strip()]
+
+
+def judge(item: dict, bot: dict) -> dict:
+    must_have = split_facts(item.get("Must-have facts"))
+    must_not = split_facts(item.get("Must not say"))
+    golden = item.get("Expected answer") or item.get("Reviewed answer") or ""
+    expected = item.get("Expected result") or "(not given; infer from the golden answer)"
+    user = (f"QUESTION:\n{item['Question']}\n\nEXPECTED ACTION: {expected}\n\nGOLDEN ANSWER:\n{golden}\n\n"
+            f"MUST-HAVE FACTS:\n" + ("\n".join(f"- {f}" for f in must_have) or "(none listed)") +
+            "\n\nMUST NOT SAY:\n" + ("\n".join(f"- {f}" for f in must_not) or "(none listed)") +
+            f"\n\nBOT ANSWER:\n{bot.get('text') or bot.get('answer') or ''}")
+    try:
+        out, _ = llm.chat_json([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}],
+                               JUDGE_SCHEMA, name="judgement", max_tokens=900)
+    except Exception as e:  # noqa: BLE001
+        return {"error": repr(e)[:300]}
+    mh = out.get("must_have") or []
+    mn = out.get("must_not") or []
+    return {
+        "outcome_match_llm": bool(out.get("outcome_match")),
+        "must_have_hit": sum(1 for x in mh if x.get("present")),
+        "must_have_total": len(must_have) or len(mh),
+        "must_not_violated": any(x.get("violated") for x in mn),
+        "correctness": int(out.get("correctness", 0)),
+        "notes": out.get("notes", ""),
+        "detail": out,
+    }
+
+
+# ------------------------------------------------------------------ deterministic checks
+
+def expected_outcome(item: dict) -> str | None:
+    e = (item.get("Expected result") or "").strip().lower()
+    return OUTCOME_MAP.get(e)
+
+
+_PAGE_RE = re.compile(r"(?:\bS\.|\bp\.|\bpage|\bSeite)\s*(\d+)", re.I)
+
+
+_DOC_NAME_RE = re.compile(
+    r"(Product Sheet [A-Za-z0-9\-,×]+"
+    r"|Produktdatenblatt [A-Za-z0-9\-,×]+"
+    r"|System and Product Overview[A-Za-z_ ]*"
+    r"|Hardboard pre-drilling recommendations_[A-Za-z_]+"
+    r"|isoweld Pull-through Values(?:\.xlsx)?"
+    r"|[A-Z][A-Za-z0-9\-,]*_Declaration of Performance(?:\.pdf)?"
+    r"|FR[_ ]Info \d{4}_\d{3}"
+    r"|ETA \d+-\d+"
+    r"|Flachdach-Katalog 2025)")
+
+
+def parse_source_of_truth(s: str | None) -> list[dict]:
+    """'Product Sheet BS-6,1 | EN | V3.01, S. 2 (Product Range)' → [{'title':..., 'page': 2}]. Several docs possible."""
+    if not s:
+        return []
+    ms = list(_DOC_NAME_RE.finditer(s))
+    out = []
+    for k, m in enumerate(ms):
+        tail = s[m.end(): ms[k + 1].start() if k + 1 < len(ms) else len(s)]
+        pm = _PAGE_RE.search(tail)
+        out.append({"title": m.group(1).strip(), "page": int(pm.group(1)) if pm else None})
+    return out
+
+
+def source_checks(item: dict, bot: dict) -> dict:
+    gold = parse_source_of_truth(item.get("Source of truth"))
+    if not gold:
+        return {"src_applicable": False}
+    cites = bot.get("citations") or []
+    doc_hit = page_hit = False
+    for g in gold:
+        gt = norm_text(g["title"])
+        for c in cites:
+            cand = [norm_text(c.get("doc_title") or ""), norm_text(c.get("rel_path") or "")]
+            score = max(fuzz.partial_ratio(gt, x) for x in cand if x) if any(cand) else 0
+            if score >= 85:
+                doc_hit = True
+                if g["page"] is None or c.get("page") == g["page"]:
+                    page_hit = True
+    return {"src_applicable": True, "src_doc_hit": doc_hit, "src_page_hit": page_hit,
+            "gold_sources": gold}
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    denom = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / denom
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def summarise(rows: list[dict[str, Any]]) -> dict:
+    n = len(rows)
+
+    def rate(key, filt=lambda r: True):
+        sub = [r for r in rows if filt(r) and r.get(key) is not None]
+        k = sum(1 for r in sub if r[key])
+        lo, hi = wilson(k, len(sub))
+        return {"k": k, "n": len(sub), "rate": (k / len(sub)) if sub else None, "ci95": [round(lo, 2), round(hi, 2)]}
+
+    lat = sorted(r["t_total"] for r in rows if r.get("t_total") is not None)
+    p = lambda q: lat[min(len(lat) - 1, int(q * len(lat)))] if lat else None  # noqa: E731
+    corr = [r["correctness"] for r in rows if r.get("correctness") is not None]
+    mh_hit = sum(r.get("must_have_hit", 0) for r in rows if r.get("must_have_total"))
+    mh_tot = sum(r.get("must_have_total", 0) for r in rows if r.get("must_have_total"))
+    return {
+        "n": n,
+        "outcome_accuracy": rate("outcome_ok"),
+        "correct_2": rate("correct2"),
+        "correctness_mean": round(sum(corr) / len(corr), 2) if corr else None,
+        "must_have_recall": round(mh_hit / mh_tot, 2) if mh_tot else None,
+        "must_not_violations": sum(1 for r in rows if r.get("must_not_violated")),
+        "src_doc_accuracy": rate("src_doc_hit", lambda r: r.get("src_applicable")),
+        "src_page_accuracy": rate("src_page_hit", lambda r: r.get("src_applicable")),
+        "latency_p50_s": round(p(0.5), 2) if lat else None,
+        "latency_p95_s": round(p(0.95), 2) if lat else None,
+        "verifier_claims_dropped": sum(r.get("claims_dropped", 0) for r in rows),
+        "verifier_repairs": sum(r.get("repairs", 0) for r in rows),
+    }

@@ -25,3 +25,26 @@ build/
 .DS_Store
 .idea/
 .vscode/
+
+# helix_ai: SFS data and derived artefacts must never be committed (docs/SPEC.md §3)
+data/
+*.sqlite
+*.sqlite3
+*.db
+*.faiss
+*.parquet
+outputs/**/answers_*.json
+outputs/**/answers_*.jsonl
+outputs/answers_*
+outputs/**/answers_*
+outputs/bench_routing_*.json
+outputs/**/traces_*.jsonl
+outputs/registry_rejects.tsv
+outputs/verifier_log.jsonl
+feedback.jsonl
+captures/
+logs/
+outputs/inventory.md
+outputs/media/
+src/web/node_modules/
+src/web/dist/

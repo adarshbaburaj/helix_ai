@@ -1,0 +1,21 @@
+{
+  "main_model": "apertus-v1-5-70b",
+  "fast_model": "apertus-v1-5-8b",
+  "models": [
+    "apertus-v1-5-70b",
+    "apertus-v1-5-70b-thinking",
+    "apertus-v1-5-8b",
+    "apertus-v1-5-8b-thinking"
+  ],
+  "latency_8B_s": 0.18,
+  "latency_70B_s": 1.71,
+  "supports_json_schema": true,
+  "supports_json_object": true,
+  "recommended_json_mode": "json_schema",
+  "supports_logprobs": true,
+  "accepts_chat_template_kwargs": true,
+  "image_input_70B": false,
+  "image_input_8B": false,
+  "audio_input_70B": true,
+  "audio_input_8B": true
+}

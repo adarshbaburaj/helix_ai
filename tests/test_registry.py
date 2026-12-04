@@ -1,0 +1,127 @@
+"""Registry + routing tests (SPEC P4). Need the locally built data/ (gitignored); skipped otherwise."""
+import json
+
+import pytest
+
+from helix_ai.config import settings
+
+pytestmark = pytest.mark.skipif(not settings.registry_path.exists(), reason="registry not built (data/ is local only)")
+
+
+def test_false_premise_item():
+    from helix_ai.registry import tools as T
+    d = T.exists("BS-6,1×320")["data"]
+    assert d["exists"] is False
+    assert d["longest"]["item"] == "BS-6,1×300" and d["longest"]["mat_no"] == "2156413"
+
+
+def test_matno_reverse_lookup():
+    from helix_ai.registry import tools as T
+    rows = T.lookup_matno("1814780")["data"]
+    assert rows and rows[0]["item"] == "FI-R-20×70n"
+
+
+def test_pullthrough_not_tested():
+    from helix_ai.registry import tools as T
+    d = T.pullthrough("PVC", 2.0)["data"]
+    assert d["tested"] is False
+    assert d["tested_thicknesses_mm"] == [1.2, 1.5, 1.6, 1.8]
+
+
+def test_bs61_range_page2():
+    from helix_ai.registry import tools as T
+    rows = T.variants_raw("BS-6,1")
+    assert len(rows) == 17
+    r300 = next(r for r in rows if r["length_mm"] == 300)
+    assert r300["mat_no"] == "2156413" and r300["packing_unit"] == 500 and r300["src_page"] == 2
+    assert next(r for r in rows if r["length_mm"] == 70)["packing_unit"] == 1000
+
+
+def test_parsed_page_contains_matno():
+    for line in (settings.parsed_dir / "pages.jsonl").open():
+        r = json.loads(line)
+        if r["doc_title"] == "Product Sheet BS-6,1" and r["doc_type"] == "product_sheet" and r["page"] == 2:
+            assert "2156413" in r["text"]
+            return
+    pytest.fail("BS-6,1 product sheet page 2 not parsed")
+
+
+def test_false_premise_suffix_naming():
+    from helix_ai.registry import tools as T
+    d = T.exists("TPA50×250n")["data"]
+    assert d["exists"] is False and d["code"] == "TPA50n"
+    assert T.exists("TPA50×230n")["data"]["exists"] is True
+
+
+def test_overview_substrate_keys_match_product_sheets():
+    from helix_ai.registry import tools as T
+    keys = {r["substrate"] for r in T.q("SELECT DISTINCT substrate FROM substrate_support")}
+    assert "aerated" not in keys and "aerated_concrete" in keys
+
+
+def test_select_for_buildup_concrete_250():
+    from helix_ai.registry import tools as T
+    b = T.select_for_buildup("concrete", 250)["data"]["best"]
+    assert b["fastener_item"] == "TIA-T25-6,3×90"
+    assert b["sleeve_length_mm"] == 210 and (b["clamp_min_mm"], b["clamp_max_mm"]) == (220, 255)
+
+
+def test_not_intended_bs61_concrete():
+    from helix_ai.registry import tools as T
+    d = T.not_intended("BS-6,1", "concrete")["data"]
+    assert d["status"] == "not_documented" and set(d["documented_substrates"]) == {"steel", "timber"}
+    assert "DT-4,8" in d["alternatives"]
+
+
+@pytest.mark.parametrize("q,intent", [
+    ("Was kostet die BS-6,1×100 pro 100 Stück?", "policy:price"),
+    ("What is the EAN for the BS-6,1×80?", "policy:ean"),
+    ("Welche Windsoglast habe ich in Zone 2?", "policy:design"),
+    ("Passt die Tülle auf unsere Schraube?", "clarify"),
+    ("Bitte die Materialnummer für die BS-6,1×320.", "false_premise"),
+    ("Suche mir die Bezeichnung für diese Artikelnummer 1814780", "lookup_matno"),
+    ("Welche Drehzahl für BS-6,1 in Holz?", "install"),
+    ("Qual è il valore di estrazione della BS-6,1 su calcestruzzo?", "not_intended"),
+    ("Welche TIA und Tüllenlänge brauche ich für 250 mm Aufbau auf Beton?", "select"),
+    ("Quel est le numéro de matériel de la BS-6,1×80 ?", "lookup"),
+    ("Qual è il numero di materiale della BS-6,1×80?", "lookup"),
+    ("Il me faut le numéro de matériel de la TPA50×250n.", "false_premise"),
+])
+def test_router(q, intent):
+    from helix_ai.engine.router import route
+    assert route(q).intent == intent
+
+
+def test_verifier_rejects_matno_of_other_item():
+    from helix_ai.engine import verify as V
+    facts = [{"id": "r1", "text": "BS-6,1×300 has material no. 2156413", "quote": "BS-6,1×300 300 500 2156413"}]
+    ok = V.check({"answer": "Die BS-6,1×300 hat die Materialnummer 2156413.", "claims": []}, facts, [], "BS-6,1×300?", "de")
+    bad = V.check({"answer": "Die BS-6,1×300 hat die Materialnummer 2156412.", "claims": []}, facts, [], "BS-6,1×300?", "de")
+    assert ok["ok"] and not bad["ok"] and bad["bad_matnos"] == ["2156412"]
+
+
+def test_predrill_aquapanel_isotak():
+    from helix_ai.registry import tools as T
+    d = T.predrill("Knauf Aquapanel", "isotak", 12.5)["data"]
+    solo = {(r["membrane"], r["value"]) for r in d["rows"] if r["roof_board"] == "-"}
+    assert solo == {("without", "Yes"), ("with", "Yes")}
+    six = {(r["membrane"], r["value"]) for r in T.predrill("Knauf Aquapanel", "isotak", 6.0)["data"]["rows"] if r["roof_board"] == "-"}
+    assert six == {("without", "No"), ("with", "Yes*")}
+
+
+def test_predrill_route_and_strip_ids():
+    from helix_ai.engine.pipeline import strip_evidence_ids
+    from helix_ai.engine.router import route
+    r = route("Muss ich bei einer 12,5 mm Knauf Aquapanel Deckplatte mit dem isotak Tüllensystem vorbohren?")
+    assert r.intent == "predrill" and r.ent["board"] == "Knauf Aquapanel"
+    assert strip_evidence_ids("DT-4,8 und TS-6,0 (siehe r1/r2).") == "DT-4,8 und TS-6,0."
+
+
+def test_verifier_rejects_catalogue_number_for_lookup():
+    """Catalogues use other article numbers (BS-6,1×90: 1747710) than the product sheet (2155014)."""
+    from helix_ai.engine import verify as V
+    facts = [{"id": "r1", "kind": "registry", "text": "BS-6,1×90 (90 mm): material no. 2155014, packing unit 500 pieces."}]
+    pages = [{"id": "e2", "text": "BS-6,1×90 90 1747710", "plain": ""}]
+    bad = V.check({"answer": "BS-6,1×90: 1747710.", "claims": []}, facts, pages, "BS-6,1×90?", "de", "lookup")
+    ok = V.check({"answer": "BS-6,1×90: 2155014.", "claims": []}, facts, pages, "BS-6,1×90?", "de", "lookup")
+    assert not bad["ok"] and "1747710" in bad["bad_matnos"] and ok["ok"]

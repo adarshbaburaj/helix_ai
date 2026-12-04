@@ -9,6 +9,37 @@ things in the same place.
 Submissions must use the v1.5 Apertus model family.
 The submission must comply with the [HackApertus T&C](https://hackapertus.ch/terms-and-conditions) and the [model and challenge requirements](https://hackapertus.notion.site/basel-challenges-model-requirements)
 
+## ⚡ helix_ai: run it
+
+helix_ai answers SFS product questions in DE/EN/FR/IT with cited sources (document, version, page), says clearly when the
+documents do not contain the answer, and asks back when the question is ambiguous. Every answer is written by
+**Apertus v1.5**; numbers, material numbers and lengths come from a deterministic product registry or quoted evidence and
+are checked by code before they reach the user. Details: [technical_report.md](technical_report.md).
+
+```bash
+# 0. prerequisites: uv, Node 22, the SFS zip unpacked into data/raw (never committed)
+cp .env.example .env            # fill LLM_API_KEY (LLM_NAME / LLM_BASE_URL are preset for the Keera gateway)
+uv sync --extra ml
+uv run python scripts/smoke_gateway.py                       # what the gateway supports → LLM_JSON_MODE
+
+# 1. build (once; all output goes to data/, gitignored)
+uv run python -m helix_ai.ingest.parse
+uv run python -m helix_ai.registry.extract
+HF_HUB_OFFLINE=0 uv run python -m helix_ai.index.build      # downloads BGE-M3 + reranker on first run
+
+# 2. run
+cd src/web && npm ci && npm run build && cd ../..
+uv run uvicorn helix_ai.api.main:app --port 8000             # dashboard + API on http://localhost:8000
+
+# or everything in one container (models baked in, data mounted):
+docker compose up --build
+
+# 3. evaluate / answer the final question set
+uv run python -m helix_ai.eval.run_eval --split dev          # dev = training 10 + extra 10, Apertus judge
+uv run python -m helix_ai.eval.synth && uv run python -m helix_ai.eval.run_eval --split synthetic --no-judge
+uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_team.xlsx
+```
+
 ## 🎯 The Challenge
 
 SFS Product Knowledge Assistant -

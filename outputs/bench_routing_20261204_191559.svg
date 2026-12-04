@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="320" font-family="sans-serif" font-size="12">
+<line x1="50" y1="270" x2="470" y2="270" stroke="#444"/><line x1="50" y1="50" x2="50" y2="270" stroke="#444"/>
+<text x="260.0" y="308" text-anchor="middle">p50 latency (s)</text>
+<text x="14" y="160.0" transform="rotate(-90 14 160.0)" text-anchor="middle">outcome accuracy</text>
+<text x="50.0" y="286" text-anchor="middle" fill="#666">0.0</text>
+<text x="44" y="274.0" text-anchor="end" fill="#666">0</text>
+<text x="155.0" y="286" text-anchor="middle" fill="#666">4.1</text>
+<text x="44" y="219.0" text-anchor="end" fill="#666">0.25</text>
+<text x="260.0" y="286" text-anchor="middle" fill="#666">8.2</text>
+<text x="44" y="164.0" text-anchor="end" fill="#666">0.5</text>
+<text x="365.0" y="286" text-anchor="middle" fill="#666">12.3</text>
+<text x="44" y="109.0" text-anchor="end" fill="#666">0.75</text>
+<text x="470.0" y="286" text-anchor="middle" fill="#666">16.4</text>
+<text x="44" y="54.0" text-anchor="end" fill="#666">1</text>
+<circle cx="349.4" cy="50.0" r="6" fill="#d97706"/><text x="358.4" y="42.0">routed</text>
+<circle cx="415.2" cy="50.0" r="6" fill="#52525b"/><text x="424.2" y="42.0">main_only</text>
+<circle cx="233.2" cy="72.0" r="6" fill="#52525b"/><text x="242.2" y="64.0">fast_only</text>
+</svg>

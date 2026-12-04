@@ -1,0 +1,257 @@
+import { useEffect, useState } from "react";
+import { AskResult, getJSON, SUBSTRATE_LABEL } from "../api";
+import type { SourceRef } from "./SourceViewer";
+import { SelectionViz } from "./Viz";
+
+const CONF_STYLE: Record<string, string> = {
+  high: "bg-emerald-100 text-emerald-800 border-emerald-300",
+  medium: "bg-amber-100 text-amber-800 border-amber-300",
+  low: "bg-red-100 text-red-800 border-red-300",
+};
+const OUTCOME_LABEL: Record<string, string> = { answer: "Answer", no_answer: "Not in the documents", clarify: "Needs clarification", error: "Error" };
+
+export function AnswerCard({ r, onOpen, onAsk }: { r: AskResult; onOpen: (s: SourceRef) => void; onAsk: (q: string) => void }) {
+  const [flagged, setFlagged] = useState(false);
+  const flag = async () => {
+    await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: r.question, answer: r.text, verdict: "wrong" }),
+    });
+    setFlagged(true);
+  };
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200 shadow-sm p-4 flex flex-col gap-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[11px] uppercase tracking-wide px-2 py-0.5 rounded bg-zinc-800 text-white">{OUTCOME_LABEL[r.outcome] ?? r.outcome}</span>
+        <span className={`text-[11px] px-2 py-0.5 rounded border ${CONF_STYLE[r.confidence]}`}>
+          {r.lang.toUpperCase()} · confidence {r.confidence_label}
+        </span>
+        <span className="text-[11px] text-zinc-500">⏱ {r.timings?.t_total?.toFixed(1)} s</span>
+        {r.verify?.fallback && <span className="text-[11px] px-2 py-0.5 rounded bg-red-600 text-white">LLM offline: verified facts shown verbatim</span>}
+        <span className="flex-1" />
+        <button onClick={flag} disabled={flagged} className="text-[11px] text-zinc-500 underline disabled:no-underline">
+          {flagged ? "flagged for review" : "flag answer"}
+        </button>
+      </div>
+      <p className="text-[15px] leading-relaxed text-zinc-900 whitespace-pre-wrap">{r.answer}</p>
+      {r.follow_up_question && (
+        <button className="self-start text-sm px-3 py-1 rounded-full border border-amber-400 bg-amber-50 hover:bg-amber-100" onClick={() => onAsk(r.question + " " + r.follow_up_question)}>
+          ↳ {r.follow_up_question}
+        </button>
+      )}
+      {r.citations.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {r.citations.map((c, i) => (
+            <button
+              key={i}
+              onClick={() => c.page && onOpen({ doc_id: c.doc_id, page: c.page, quote: c.quote, label: c.citation })}
+              className="text-xs px-2 py-1 rounded border border-zinc-300 bg-zinc-50 hover:bg-amber-50 hover:border-amber-400 text-left"
+            >
+              📄 {c.citation}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Trace({ r }: { r: AskResult }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200">
+      <button className="w-full text-left px-4 py-2 text-sm font-semibold text-zinc-700 flex gap-2" onClick={() => setOpen(!open)}>
+        <span>{open ? "▾" : "▸"} Trace</span>
+        <span className="font-normal text-zinc-500 text-xs mt-0.5">
+          route {r.route.intent} → {r.trace.facts.length} registry facts → {r.trace.evidence.length} pages → {r.route.model?.split("/").pop()} → verifier{" "}
+          {r.verify.ok ? "✓" : "✗"}
+          {r.verify.repairs ? " (1 repair)" : ""}
+          {r.verify.claims_dropped ? ` · ${r.verify.claims_dropped} claims dropped` : ""}
+        </span>
+      </button>
+      {open && (
+        <div className="px-4 pb-4 grid md:grid-cols-2 gap-4 text-xs">
+          <div>
+            <div className="font-semibold mb-1">Route</div>
+            <div className="mono">
+              {r.route.intent} ({r.route.rule}) {r.route.missing?.length ? `missing: ${r.route.missing.join(", ")}` : ""}
+            </div>
+            <div className="mono text-zinc-500 break-all">{JSON.stringify(r.route.entities)}</div>
+            <div className="font-semibold mt-3 mb-1">Registry facts (System 0)</div>
+            {r.trace.facts.map((f) => (
+              <div key={f.id} className="mb-1">
+                <span className="mono text-amber-700">[{f.id}]</span> {f.text}
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="font-semibold mb-1">Retrieved pages</div>
+            {r.trace.evidence.map((e) => (
+              <div key={e.id} className="mono">
+                [{e.id}] {e.score.toFixed(3)} {e.citation}
+              </div>
+            ))}
+            <div className="font-semibold mt-3 mb-1">Verifier</div>
+            {r.verify.violations.length ? r.verify.violations.map((v, i) => <div key={i} className="text-red-700">✗ {v}</div>) : <div className="text-emerald-700">✓ every number, code and quote found in the evidence</div>}
+            <div className="font-semibold mt-3 mb-1">LLM calls</div>
+            {r.trace.llm_calls.map((c, i) => (
+              <div key={i} className="mono">
+                {c.model} {c.latency_s}s {c.cached ? "(cache)" : ""} {c.repair ? "repair" : ""}
+              </div>
+            ))}
+            {r.trace.llm_error && <div className="text-red-700 mono break-all">{r.trace.llm_error}</div>}
+            <div className="font-semibold mt-3 mb-1">Timings (s)</div>
+            <div className="mono">{Object.entries(r.timings).map(([k, v]) => `${k}=${v}`).join("  ")}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Copilot({ onOpen }: { onOpen: (s: SourceRef) => void }) {
+  const [substrate, setSubstrate] = useState("concrete");
+  const [mm, setMm] = useState(250);
+  const [sleeve, setSleeve] = useState("");
+  const [res, setRes] = useState<any>(null);
+  const run = async () => {
+    const q = new URLSearchParams({ substrate, buildup_mm: String(mm), ...(sleeve ? { sleeve } : {}) });
+    setRes(await getJSON(`/api/registry/select?${q}`));
+  };
+  useEffect(() => {
+    run();
+  }, []);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="bg-white rounded-lg border border-zinc-200 p-4 flex flex-wrap items-end gap-4">
+        <label className="text-sm">
+          Substrate
+          <select className="block border rounded px-2 py-1 mt-1" value={substrate} onChange={(e) => setSubstrate(e.target.value)}>
+            {["concrete", "steel", "timber", "aerated_concrete"].map((s) => (
+              <option key={s} value={s}>
+                {SUBSTRATE_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          Build-up / clamping length (mm)
+          <input type="number" className="block border rounded px-2 py-1 mt-1 w-32" value={mm} onChange={(e) => setMm(Number(e.target.value))} />
+        </label>
+        <label className="text-sm">
+          Sleeve preference
+          <select className="block border rounded px-2 py-1 mt-1" value={sleeve} onChange={(e) => setSleeve(e.target.value)}>
+            <option value="">any (isotak RP default)</option>
+            <option value="RP50n">RP50n / RP75n (isotak)</option>
+            <option value="FI-R-20n">FI-R-20n (isoweld)</option>
+          </select>
+        </label>
+        <button onClick={run} className="px-4 py-1.5 rounded bg-zinc-900 text-white text-sm">
+          Select
+        </button>
+        <span className="text-xs text-zinc-500">Deterministic: values come only from the combination tables; no LLM involved.</span>
+      </div>
+      {res && <SelectionViz d={res.viz_data} onOpen={onOpen} />}
+    </div>
+  );
+}
+
+const pct = (m: any) => (m?.rate == null ? "n/a" : `${Math.round(m.rate * 100)}% (${m.k}/${m.n}, CI ${Math.round(m.ci95[0] * 100)}–${Math.round(m.ci95[1] * 100)}%)`);
+
+export function EvalTab() {
+  const [d, setD] = useState<any>(null);
+  useEffect(() => {
+    getJSON("/api/eval/latest").then(setD).catch(() => setD({}));
+  }, []);
+  if (!d) return <div className="text-sm text-zinc-500">loading…</div>;
+  const runs = ["dev", "train", "extra", "synthetic", "test"].filter((k) => d[k]);
+  return (
+    <div className="flex flex-col gap-4">
+      {runs.length === 0 && <div className="text-sm text-zinc-500">No eval run yet: uv run python -m helix_ai.eval.run_eval --split dev</div>}
+      {runs.map((k) => {
+        const s = d[k].summary;
+        return (
+          <div key={k} className="bg-white rounded-lg border border-zinc-200 p-4">
+            <div className="flex items-baseline gap-3 mb-3">
+              <h3 className="font-semibold">Split: {k}</h3>
+              <span className="text-xs text-zinc-500 mono">{d[k].run}</span>
+              <span className="text-xs text-zinc-500">n = {s.n}; tiny n, so intervals are wide</span>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+              <Metric label="Outcome accuracy" v={pct(s.outcome_accuracy)} />
+              <Metric label="Fully correct (judge = 2)" v={pct(s.correct_2)} />
+              <Metric label="Must-not-say violations" v={String(s.must_not_violations)} good={s.must_not_violations === 0} />
+              <Metric label="Source doc / page" v={`${pct(s.src_doc_accuracy)} / ${pct(s.src_page_accuracy)}`} />
+              <Metric label="Correctness (0–2)" v={String(s.correctness_mean ?? "n/a")} />
+              <Metric label="Must-have recall" v={String(s.must_have_recall ?? "n/a")} />
+              <Metric label="Latency p50 / p95" v={`${s.latency_p50_s ?? "–"} s / ${s.latency_p95_s ?? "–"} s`} />
+              <Metric label="Verifier: claims dropped / repairs" v={`${s.verifier_claims_dropped} / ${s.verifier_repairs}`} />
+            </div>
+            <table className="text-xs mt-4 w-full">
+              <thead>
+                <tr className="text-left text-zinc-500">
+                  <th>ID</th>
+                  <th>lang</th>
+                  <th>expected</th>
+                  <th>bot</th>
+                  <th>ok</th>
+                  <th>correct</th>
+                  <th>src</th>
+                  <th>t (s)</th>
+                  <th>route</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d[k].rows.map((r: any) => (
+                  <tr key={r.id} className="border-t border-zinc-100">
+                    <td className="mono">{r.id}</td>
+                    <td>{r.lang}</td>
+                    <td>{r.expected_outcome ?? "–"}</td>
+                    <td>{r.bot_outcome}</td>
+                    <td>{r.outcome_ok === undefined ? "–" : r.outcome_ok ? "✓" : "✗"}</td>
+                    <td>{r.correctness ?? "–"}</td>
+                    <td>{r.src_applicable ? (r.src_page_hit ? "✓ page" : r.src_doc_hit ? "doc" : "✗") : "–"}</td>
+                    <td>{r.t_total?.toFixed?.(1)}</td>
+                    <td className="mono">{r.route}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
+      <div className="text-xs text-zinc-500">Verifier events logged: {d.verifier_events ?? 0} · prompt/config history entries: {d.history?.length ?? 0}</div>
+    </div>
+  );
+}
+
+function Metric({ label, v, good }: { label: string; v: string; good?: boolean }) {
+  return (
+    <div className={`rounded border p-2 ${good ? "border-emerald-300 bg-emerald-50" : "border-zinc-200"}`}>
+      <div className="text-[11px] text-zinc-500">{label}</div>
+      <div className="font-semibold">{v}</div>
+    </div>
+  );
+}
+
+export function Session({ feed, onSelect }: { feed: { ts: number; source: string; result: AskResult }[]; onSelect: (r: AskResult) => void }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {feed.length === 0 && <div className="text-sm text-zinc-500">Waiting for questions from the glasses / phone… (POST /api/ask_multimodal)</div>}
+      {feed.map((f, i) => (
+        <div key={i} className="bg-white rounded-lg border border-zinc-200 p-3 flex gap-3 cursor-pointer hover:border-amber-400" onClick={() => onSelect(f.result)}>
+          {f.result.image_url && <img src={f.result.image_url} className="w-28 h-28 object-cover rounded" alt="capture" />}
+          <div className="flex-1 min-w-0">
+            <div className="text-[11px] text-zinc-500">
+              {new Date(f.ts * 1000).toLocaleTimeString()} · {f.source} · {f.result.route?.intent}
+            </div>
+            <div className="text-sm font-medium">{f.result.question}</div>
+            <div className="text-sm text-zinc-700 mt-1">{f.result.answer}</div>
+            {f.result.voice_url && <audio src={f.result.voice_url} controls className="mt-2 h-8" />}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+data
+outputs
+captures
+logs
+feedback.jsonl
+src/web/node_modules
+src/web/dist
+**/__pycache__
+*.pyc
+.DS_Store
+slides

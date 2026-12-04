@@ -68,18 +68,35 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
                 "ghost": viz.get("ghost"), "ghost_length": viz.get("ghost_length"),
                 "asked_numbers": list(dict.fromkeys(asked)),
                 "has_clamp": any(r["cl_min_mm"] is not None and r["cl_max_mm"] is not None for r in out)}
+    if t == "compat_matrix" and viz.get("mode") == "combinations":
+        c = (viz.get("keys") or [None])[0]
+        cm = T.combinations(c)["data"] if c else {"combine_with": [], "matrix": []}
+        mx = [r for r in cm["matrix"] if r["fastener"] == c]
+        subs = list(dict.fromkeys(r["substrate"] for r in mx))
+        comps = list(dict.fromkeys(r["component"] for r in mx))
+        cells = [{"code": k, "substrate": s_, "status": "documented" if hit else "not_documented", **(_src(hit[0]) if hit else {"doc_id": None, "page": None})}
+                 for k in comps for s_ in subs for hit in [[r for r in mx if r["component"] == k and r["substrate"] == s_]]]
+        return {"mode": "combinations", "fastener": c, "codes": comps, "substrates": subs, "cells": cells,
+                "combine_with": [{"code": r["other"], "description": r.get("description"), **_src(r)}
+                                 for r in cm["combine_with"] if r["code"] == c]}
     if t == "compat_matrix":
         keys = viz.get("keys") or []
         subs = viz.get("substrates") or ["steel", "timber", "concrete", "aerated_concrete"]
         cells = []
         for k in keys:
             ss = T.q("SELECT substrate, source, src_doc, src_page FROM substrate_support WHERE code=?", k)
-            for s in subs:
-                hit = [x for x in ss if x["substrate"] == s]
-                status = "documented" if hit else ("not_documented" if ss else "unknown")
-                cells.append({"code": k, "substrate": s, "status": status,
-                              **(_src(hit[0]) if hit else {"doc_id": None, "page": None})})
-        return {"codes": keys, "substrates": subs, "cells": cells, "highlight": viz.get("highlight")}
+            sheet = [x for x in ss if x["source"] == "product_sheet"]
+            for s_ in subs:
+                hit = [x for x in ss if x["substrate"] == s_]
+                if hit:  # prefer the product sheet as the cell's source
+                    hit.sort(key=lambda x: x["source"] != "product_sheet")
+                    cells.append({"code": k, "substrate": s_, "status": "documented", "via": hit[0]["source"], **_src(hit[0])})
+                elif sheet:  # the product sheet lists its substrates and this one is not among them
+                    cells.append({"code": k, "substrate": s_, "status": "not_intended", "via": "product_sheet",
+                                  **_src(sheet[0])})
+                else:
+                    cells.append({"code": k, "substrate": s_, "status": "not_documented", "doc_id": None, "page": None})
+        return {"mode": "substrates", "codes": keys, "substrates": subs, "cells": cells, "highlight": viz.get("highlight")}
     if t == "selection":
         d = fb_data.get("selection") or {}
         b = d.get("best")

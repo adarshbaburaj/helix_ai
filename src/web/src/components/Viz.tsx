@@ -108,18 +108,28 @@ function ProductTable({ d, onOpen }: { d: any; onOpen: Open }) {
   );
 }
 
+const CELL: Record<string, { sym: string; cls: string; label: string }> = {
+  documented: { sym: "✓", cls: "text-emerald-700 bg-emerald-50", label: "documented" },
+  not_intended: { sym: "✗", cls: "text-red-600 bg-red-50", label: "not intended (product sheet lists other substrates)" },
+  not_documented: { sym: "—", cls: "text-zinc-400", label: "not documented" },
+};
+
 function CompatMatrix({ d, onOpen }: { d: any; onOpen: Open }) {
   const cells: any[] = d.cells || [];
   const get = (c: string, s: string) => cells.find((x) => x.code === c && x.substrate === s);
   const hl = d.highlight || {};
+  const combos = d.mode === "combinations";
   return (
-    <Card title="Substrate compatibility" note="✓ documented · ✗ not intended (product sheet lists other substrates) · — not documented">
+    <Card
+      title={combos ? `Combinations for ${d.fastener}` : "Substrate compatibility"}
+      note={combos ? "System and Product Overview: components × substrates · click a cell for its source" : "✓ documented · ✗ not intended · — not documented · click a cell for its source"}
+    >
       <table className="text-sm">
         <thead>
           <tr className="text-[11px] uppercase tracking-wide text-zinc-500">
-            <th className="px-2 py-1 text-left">Product</th>
+            <th className="px-2 py-1 text-left">{combos ? "Component" : "Product"}</th>
             {(d.substrates || []).map((s: string) => (
-              <th key={s} className={`px-3 py-1 ${hl.substrate === s ? "text-amber-700" : ""}`}>
+              <th key={s} className={`px-3 py-1 ${hl.substrate === s ? "text-amber-700 bg-amber-50" : ""}`}>
                 {SUBSTRATE_LABEL[s] ?? s}
               </th>
             ))}
@@ -131,16 +141,17 @@ function CompatMatrix({ d, onOpen }: { d: any; onOpen: Open }) {
               <td className="px-2 py-1 mono font-medium">{c}</td>
               {(d.substrates || []).map((s: string) => {
                 const x = get(c, s);
-                const st = x?.status;
+                const st = CELL[x?.status ?? "not_documented"] ?? CELL.not_documented;
                 return (
                   <td
                     key={s}
+                    title={`${c} · ${SUBSTRATE_LABEL[s] ?? s}: ${st.label}${x?.via ? ` (${x.via.replace("_", " ")})` : ""}`}
                     onClick={() => x?.doc_id && onOpen({ doc_id: x.doc_id, page: x.page, quote: c })}
-                    className={`px-3 py-1 text-center ${x?.doc_id ? "cursor-pointer hover:bg-zinc-100" : ""} ${
-                      st === "documented" ? "text-emerald-700" : st === "not_documented" ? "text-red-600" : "text-zinc-400"
-                    } ${hl.code === c && hl.substrate === s ? "ring-2 ring-amber-400 rounded" : ""}`}
+                    className={`px-3 py-1 text-center ${st.cls} ${x?.doc_id ? "cursor-pointer hover:ring-1 hover:ring-zinc-400" : ""} ${
+                      hl.code === c && hl.substrate === s ? "ring-2 ring-amber-500 rounded font-bold" : ""
+                    }`}
                   >
-                    {st === "documented" ? "✓" : st === "not_documented" ? "✗" : "—"}
+                    {st.sym}
                   </td>
                 );
               })}
@@ -148,6 +159,18 @@ function CompatMatrix({ d, onOpen }: { d: any; onOpen: Open }) {
           ))}
         </tbody>
       </table>
+      {combos && (d.combine_with || []).length > 0 && (
+        <div className="mt-3 text-xs">
+          <div className="font-semibold text-zinc-500 uppercase mb-1">Products to combine with (product sheet)</div>
+          <div className="flex flex-wrap gap-1">
+            {d.combine_with.map((r: any) => (
+              <button key={r.code} title={r.description ?? ""} onClick={() => onOpen({ doc_id: r.doc_id, page: r.page, quote: r.code })} className="mono px-1.5 py-0.5 rounded border border-zinc-200 hover:bg-amber-50">
+                {r.code}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </Card>
   );
 }

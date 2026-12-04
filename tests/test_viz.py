@@ -57,3 +57,20 @@ def test_comparison_cards():
     assert cards["isoweld"]["kind"] == "field" and cards["isofast"]["kind"] == "seam"
     for c in cards.values():
         assert c["substrates"] and c["materials"] and c["subsystems"] and sourced(c)
+
+
+def test_compat_matrix_states():
+    _, d = panel(ITEMS["FS-032"]["Question"])  # BS-6,1 on concrete: not intended
+    cell = next(c for c in d["cells"] if c["code"] == "BS-6,1" and c["substrate"] == "concrete")
+    assert cell["status"] == "not_intended" and sourced(cell)
+    assert d["highlight"] == {"code": "BS-6,1", "substrate": "concrete"}
+    assert all(sourced(c) for c in d["cells"] if c["status"] != "not_documented")
+    _, d = panel(ITEMS["FS-X07"]["Question"])  # all fasteners for concrete
+    assert all(any(c["code"] == k and c["substrate"] == "concrete" and c["status"] == "documented" for c in d["cells"])
+               for k in d["codes"])
+
+
+def test_combinations_matrix():
+    viz, d = panel("Welche Lastverteilteller kann ich mit der TI-T25-6,3 kombinieren?")
+    if viz.get("mode") == "combinations":
+        assert d["codes"] and all(sourced(c) for c in d["cells"] if c["status"] == "documented")

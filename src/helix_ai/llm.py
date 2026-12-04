@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import time
@@ -23,8 +24,12 @@ from .config import assert_host_allowed, settings
 # Benchmarks set READ_CACHE False to measure real latency. They also set WRITE_CACHE False: the gateway is not
 # bit-deterministic at temperature 0, and a benchmark re-sample must not overwrite the answer the eval was scored on
 # (that is how dev FS-X02 changed between v9 and v10 without a code change).
-READ_CACHE = True
+READ_CACHE = os.environ.get("LLM_CACHE_READ", "1") != "0"
 WRITE_CACHE = True
+
+# endpoint → time.monotonic() until which it is considered down (connection refused / DNS failure)
+_down_until: dict[str, float] = {}
+OFFLINE = settings.offline  # runtime toggle (api: POST /api/offline)
 
 _JSON_MODES = ("json_schema", "json_object", "prompt")
 _json_mode_lock = threading.Lock()
@@ -42,6 +47,18 @@ class LLMError(RuntimeError):
 
 class LLMTimeout(LLMError):
     """The call's hard deadline passed (pipeline falls back to the fast model)."""
+
+
+class LLMUnavailable(LLMError):
+    """Offline mode, or the endpoint refused the connection recently: fail fast, the pipeline moves on."""
+
+
+def endpoint_down(base_url: str) -> bool:
+    return _down_until.get(base_url.rstrip("/"), 0.0) > time.monotonic()
+
+
+def mark_down(base_url: str) -> None:
+    _down_until[base_url.rstrip("/")] = time.monotonic() + settings.llm_down_s
 
 
 @dataclass
@@ -115,11 +132,15 @@ def chat(
 
     key = cache_key(model, messages, params)
     path = _cache_path(key)
+    if OFFLINE:  # offline: not even cached answers, so the behaviour matches a real outage
+        raise LLMUnavailable("offline mode: LLM calls are disabled")
     if use_cache and READ_CACHE and path.exists():
         d = json.loads(path.read_text())
         return ChatResult(text=d["text"], model=model, latency_s=0.0, cached=True, usage=d.get("usage", {}),
                           logprobs=d.get("logprobs"), finish_reason=d.get("finish_reason"), raw=d.get("raw", {}))
 
+    if endpoint_down(base_url):
+        raise LLMUnavailable(f"endpoint marked down after a connection failure ({model})")
     payload = {"model": model, "messages": messages, **params}
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     delay = 1.0
@@ -137,6 +158,9 @@ def chat(
             if deadline is not None and time.monotonic() >= deadline - 0.2:
                 raise LLMTimeout(f"hard timeout ({model}): {e!r}") from e
             last_err = LLMError(f"transport error: {e!r}")
+        except (httpx.ConnectError, httpx.UnsupportedProtocol) as e:  # nothing listens there: no retries
+            mark_down(base_url)
+            raise LLMUnavailable(f"cannot connect to the LLM endpoint ({model}): {e!r}") from e
         except httpx.TransportError as e:
             last_err = LLMError(f"transport error: {e!r}")
         else:

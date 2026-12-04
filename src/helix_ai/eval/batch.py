@@ -71,8 +71,16 @@ def answer_path(res: dict) -> str:
         return "template (no LLM)"
     calls = (res.get("trace") or {}).get("llm_calls") or []
     if not calls:
-        return "fallback (no LLM)" if v.get("fallback") else "-"
-    p = "70B→8B (timeout)" if v.get("timeout") else ("8B" if "8b" in calls[0]["model"] else "70B")
+        if v.get("deferred"):
+            return "deferred (no LLM reachable)"
+        return "evidence-only (no LLM)" if v.get("fallback") else "-"
+    if calls[0].get("endpoint") == "fallback":
+        p = "fallback endpoint"
+    elif v.get("timeout"):
+        p = "70B→8B (timeout)"
+    else:
+        failed = [c for c in v.get("chain") or [] if c.get("error")]
+        p = ("8B" if "8b" in calls[0]["model"].lower() else "70B") + (f" (after {len(failed)} failed)" if failed else "")
     return p + (" + 70B repair" if v.get("repairs") else "")
 
 

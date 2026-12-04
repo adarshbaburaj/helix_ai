@@ -16,7 +16,7 @@ ITEMS = {d["ID"]: d for f in FILES for d in map(json.loads, (settings.practice_d
 
 # panel type per practice question; open questions without registry values get no panel (nothing to draw)
 EXPECTED = {
-    "FS-003": "product_table", "FS-004": "comparison", "FS-006": None, "FS-009": "range_chart",
+    "FS-003": "product_table", "FS-004": "comparison", "FS-006": "predrill_table", "FS-009": "range_chart",
     "FS-017": "not_documented", "FS-024": "not_documented", "FS-027": "not_documented", "FS-030": "not_documented",
     "FS-032": "compat_matrix", "FS-036": "checklist",
     "FS-X01": None, "FS-X02": "comparison", "FS-X03": "comparison", "FS-X04": None, "FS-X05": None,
@@ -117,3 +117,8 @@ def test_unknown_matno_near_numbers():
     viz, d = panel("Welches Produkt hat die Materialnummer 2156414?")
     assert viz["type"] == "not_documented"
     assert "2156413 = BS-6,1×300" in [x["value"] for x in d["documented"]] and all(sourced(x) for x in d["documented"])
+
+
+def test_predrill_table():
+    _, d = panel(ITEMS["FS-006"]["Question"])
+    assert d["rows"] and all(sourced(r) for r in d["rows"]) and "Aquapanel" in d["board"]

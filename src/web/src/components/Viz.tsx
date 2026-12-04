@@ -500,6 +500,55 @@ function NotDocumented({ d, onOpen }: { d: any; onOpen: Open }) {
   );
 }
 
+const PREDRILL: Record<string, [string, string]> = {
+  Yes: ["pre-drill", "bg-red-100 text-red-800"],
+  "Yes*": ["pre-drill recommended *", "bg-amber-100 text-amber-800"],
+  No: ["no pre-drilling", "bg-emerald-100 text-emerald-800"],
+  "No*": ["no pre-drilling *", "bg-emerald-50 text-emerald-700"],
+  "N/A": ["not applicable", "bg-zinc-100 text-zinc-500"],
+};
+
+function PredrillTable({ d, onOpen }: { d: any; onOpen: Open }) {
+  const rows: any[] = d.rows || [];
+  return (
+    <Card title={`Pre-drilling · ${d.board ?? ""}${d.thickness_mm ? ` ${fmt(d.thickness_mm)} mm` : ""}`} note={`hardboard recommendations table${d.matched === false ? " · asked thickness not in the table, all rows shown" : ""} · click a row for its source`}>
+      <table className="text-xs w-full">
+        <thead>
+          <tr className="text-left text-[11px] uppercase tracking-wide text-zinc-500">
+            <th className="px-2 py-1">System</th>
+            <th className="px-2 py-1">Membrane</th>
+            <th className="px-2 py-1">Cover board</th>
+            <th className="px-2 py-1">Roof board</th>
+            <th className="px-2 py-1">Fastener</th>
+            <th className="px-2 py-1">Pre-drilling</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const [lbl, cls] = PREDRILL[r.value] ?? [r.value, ""];
+            return (
+              <tr key={i} className={`border-t border-zinc-100 cursor-pointer hover:bg-zinc-50 ${d.system && r.system === d.system ? "font-medium" : ""}`} onClick={() => onOpen({ doc_id: r.doc_id, page: r.page, quote: r.cover_board })}>
+                <td className="px-2 py-1">
+                  {r.system}® <span className="text-zinc-500">{r.system_type}</span>
+                </td>
+                <td className="px-2 py-1">{r.membrane}</td>
+                <td className="px-2 py-1 mono">{r.cover_board}</td>
+                <td className="px-2 py-1 mono">{r.roof_board}</td>
+                <td className="px-2 py-1">{r.fastener_material}</td>
+                <td className="px-2 py-1">
+                  <span className={`px-1.5 py-0.5 rounded ${cls}`} title={r.note ?? ""}>
+                    {lbl}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
 const KIND_STYLE: Record<string, string> = { seam: "bg-sky-100 text-sky-800", field: "bg-violet-100 text-violet-800" };
 
 function Comparison({ d, onOpen }: { d: any; onOpen: Open }) {
@@ -605,6 +654,8 @@ export default function VizPanel({ viz, data, onOpen, onPick }: { viz: Viz; data
       return <NotDocumented d={data} onOpen={onOpen} />;
     case "comparison":
       return data.systems || data.products ? <Comparison d={data} onOpen={onOpen} /> : null;
+    case "predrill_table":
+      return <PredrillTable d={data} onOpen={onOpen} />;
     case "vision_candidates":
       return <VisionCandidates d={data} />;
     default:

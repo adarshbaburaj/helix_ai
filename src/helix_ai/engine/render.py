@@ -209,6 +209,12 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
         return {"mode": "products", "attr": viz.get("attr"), "products": out}
     if t == "not_documented":
         return not_documented(viz, fb_data, route)
+    if t == "predrill_table":
+        rows = fb_data.get("predrill_rows") or []
+        return {"board": viz.get("board"), "system": viz.get("system"), "thickness_mm": viz.get("thickness"),
+                "matched": viz.get("matched"),
+                "rows": [{k: r[k] for k in ("system", "system_type", "membrane", "fastener_material", "cover_board", "roof_board",
+                                            "value", "note")} | _src(r) for r in rows]}
     return {}
 
 

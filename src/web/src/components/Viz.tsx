@@ -609,7 +609,8 @@ function Attr({ k, v }: { k: string; v?: string | null }) {
   );
 }
 
-function VisionCandidates({ d }: { d: any }) {
+function VisionCandidates({ d, onLabel }: { d: any; onLabel?: (t: string) => void }) {
+  const [typed, setTyped] = useState("");
   return (
     <Card title="Photo" note="identity only from printed codes; appearance gives candidates, never a confirmed product">
       <div className="text-sm space-y-1">
@@ -627,6 +628,21 @@ function VisionCandidates({ d }: { d: any }) {
             ✓ {e.item} · {e.mat_no} ({e.via})
           </div>
         ))}
+        {d.label_unread && (
+          <div className="text-xs text-red-700">
+            The label could not be read ({d.label?.error?.includes("offline") ? "offline" : "vision model unavailable"}). Type the number or code from the box:
+            <form
+              className="flex gap-2 mt-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                typed.trim() && onLabel?.(typed.trim());
+              }}
+            >
+              <input value={typed} onChange={(e) => setTyped(e.target.value)} className="border rounded px-2 py-0.5 mono text-zinc-900" placeholder="e.g. 2156413 or BS-6,1×300" />
+              <button className="px-2 rounded bg-zinc-900 text-white">check label</button>
+            </form>
+          </div>
+        )}
         {(d.candidates || []).map((c: any) => (
           <div key={c.code} className="mono">
             ? {c.code} · similarity {c.similarity?.toFixed?.(2)}
@@ -637,7 +653,7 @@ function VisionCandidates({ d }: { d: any }) {
   );
 }
 
-export default function VizPanel({ viz, data, onOpen, onPick }: { viz: Viz; data: any; onOpen: Open; onPick: (s: string) => void }) {
+export default function VizPanel({ viz, data, onOpen, onPick, onLabel }: { viz: Viz; data: any; onOpen: Open; onPick: (s: string) => void; onLabel?: (t: string) => void }) {
   if (!viz || viz.type === "none" || !data) return null;
   switch (viz.type) {
     case "product_table":
@@ -657,7 +673,7 @@ export default function VizPanel({ viz, data, onOpen, onPick }: { viz: Viz; data
     case "predrill_table":
       return <PredrillTable d={data} onOpen={onOpen} />;
     case "vision_candidates":
-      return <VisionCandidates d={data} />;
+      return <VisionCandidates d={data} onLabel={onLabel} />;
     default:
       return null;
   }

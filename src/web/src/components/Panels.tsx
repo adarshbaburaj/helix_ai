@@ -28,7 +28,9 @@ export function AnswerCard({ r, onOpen, onAsk }: { r: AskResult; onOpen: (s: Sou
           {r.lang.toUpperCase()} · confidence {r.confidence_label}
         </span>
         <span className="text-[11px] text-zinc-500">⏱ {r.timings?.t_total?.toFixed(1)} s</span>
-        {r.verify?.fallback && <span className="text-[11px] px-2 py-0.5 rounded bg-red-600 text-white">LLM offline: verified facts shown verbatim</span>}
+        {r.verify?.template && <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-700 text-white">no LLM: template from the registry</span>}
+        {r.verify?.deferred && <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-600 text-white">deferred, needs connection</span>}
+        {r.verify?.fallback && !r.verify?.deferred && <span className="text-[11px] px-2 py-0.5 rounded bg-red-600 text-white">LLM offline: verified facts shown verbatim</span>}
         <span className="flex-1" />
         <button onClick={flag} disabled={flagged} className="text-[11px] text-zinc-500 underline disabled:no-underline">
           {flagged ? "flagged for review" : "flag answer"}

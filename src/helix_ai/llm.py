@@ -53,6 +53,14 @@ class LLMUnavailable(LLMError):
     """Offline mode, or the endpoint refused the connection recently: fail fast, the pipeline moves on."""
 
 
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+
+
+def is_local(base_url: str) -> bool:
+    from urllib.parse import urlparse
+    return (urlparse(base_url).hostname or "") in LOCAL_HOSTS
+
+
 def endpoint_down(base_url: str) -> bool:
     return _down_until.get(base_url.rstrip("/"), 0.0) > time.monotonic()
 
@@ -132,8 +140,8 @@ def chat(
 
     key = cache_key(model, messages, params)
     path = _cache_path(key)
-    if OFFLINE:  # offline: not even cached answers, so the behaviour matches a real outage
-        raise LLMUnavailable("offline mode: LLM calls are disabled")
+    if OFFLINE and not is_local(base_url):  # offline: no remote calls, not even cached answers (matches an outage);
+        raise LLMUnavailable("offline mode: remote LLM calls are disabled")  # an on-device endpoint keeps working
     if use_cache and READ_CACHE and path.exists():
         d = json.loads(path.read_text())
         return ChatResult(text=d["text"], model=model, latency_s=0.0, cached=True, usage=d.get("usage", {}),

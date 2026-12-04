@@ -81,8 +81,15 @@ def confirm_question(misread: list[dict], lang: str) -> str:
     return " ".join(parts)
 
 
-def perceive(data: bytes, question: str = "") -> dict:
-    rd = read_label(data)
+def perceive(data: bytes | None, question: str = "", label_text: str | None = None) -> dict:
+    """label_text: text the client already read (glasses / phone OCR, or typed from the box); skips the vision model,
+    so the label check (registry match, near-number confirmation) also works offline."""
+    if label_text and label_text.strip():
+        rd = {"ok": True, "text": label_text.strip(), "object": "", "model": "client"}
+    elif data:
+        rd = read_label(data)
+    else:
+        rd = {"ok": False, "error": "no image and no label text", "text": "", "object": ""}
     ent = T.resolve(rd.get("text", "")) if rd.get("text") else {"codes": [], "items": [], "matnos": []}
     exact = []
     for m in ent.get("matnos", []):
@@ -96,7 +103,7 @@ def perceive(data: bytes, question: str = "") -> dict:
     candidates = []
     try:
         from . import gallery
-        candidates = gallery.search(data, k=3)
+        candidates = gallery.search(data, k=3) if data else []
     except Exception:  # noqa: BLE001  (gallery is optional)
         candidates = []
     misread = misread_numbers(rd.get("text", ""), ent.get("codes", []))
@@ -110,7 +117,8 @@ def perceive(data: bytes, question: str = "") -> dict:
         decision = "candidates"
     else:
         decision = "unknown"
-    return {"label": rd, "exact": exact, "codes": codes, "candidates": candidates, "decision": decision, "misread": misread}
+    return {"label": rd, "exact": exact, "codes": codes, "candidates": candidates, "decision": decision, "misread": misread,
+            "label_unread": not rd.get("ok")}
 
 
 def augment_question(question: str, pv: dict) -> str:

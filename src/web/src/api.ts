@@ -25,7 +25,16 @@ export type AskResult = {
   viz: Viz;
   viz_data: any;
   route: { intent: string; rule: string; missing: string[]; entities: any; model: string };
-  verify: { ok: boolean; violations: string[]; claims_dropped: number; repairs: number; fallback: boolean };
+  verify: {
+    ok: boolean;
+    violations: string[];
+    claims_dropped: number;
+    repairs: number;
+    fallback: boolean;
+    template?: boolean;
+    deferred?: boolean;
+    chain?: { model: string; endpoint: string; ok?: boolean; error?: string }[];
+  };
   timings: Record<string, number>;
   trace: {
     route?: string;
@@ -74,3 +83,8 @@ export const SUBSTRATE_LABEL: Record<string, string> = {
   critical: "Critical",
   any: "All",
 };
+
+export async function setOffline(on: boolean): Promise<{ offline: boolean; gateway_down: boolean }> {
+  const r = await fetch("/api/offline", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ on }) });
+  return r.json();
+}

@@ -20,25 +20,33 @@ function Card({ title, note, children }: { title: string; note?: string; childre
 function ProductTable({ d, onOpen }: { d: any; onOpen: Open }) {
   const rows: any[] = d.rows || [];
   const hl = new Set<string>(d.highlight || []);
+  const asked = new Set<string>(d.asked_numbers || []);
+  const clamp = !!d.has_clamp;
   const ghostAt = d.ghost ? rows.findIndex((r) => (r.length_mm ?? 0) > (d.ghost_length ?? 0)) : -1;
+  const cols = clamp ? 7 : 6;
   const ghostRow = (
-    <tr key="ghost" className="bg-red-50 text-red-700 italic">
+    <tr key="ghost" className="bg-red-50 text-red-700 italic border-y border-dashed border-red-300">
       <td className="px-2 py-1 mono">{d.ghost}</td>
       <td className="px-2 py-1 text-right">{fmt(d.ghost_length)}</td>
-      <td className="px-2 py-1" colSpan={3}>
-        not in the documented range
+      <td className="px-2 py-1 font-semibold not-italic" colSpan={cols - 2}>
+        not in range: this length is not documented
       </td>
     </tr>
   );
+  const stop = (e: React.MouseEvent, f: () => void) => (e.stopPropagation(), f());
+  const numCls = (n: string) => `mono ${asked.has(n) ? "bg-amber-300 rounded px-1 font-bold" : ""}`;
+  const maxCL = Math.max(1, ...rows.map((r) => r.cl_max_mm ?? 0));
   return (
-    <Card title="Product range" note="from the product sheet; click a row to open its source page">
+    <Card title={`Product range${d.code ? ` · ${d.code}` : ""}`} note="Mat.-Nr. = product sheet · Art.-Nr. = catalogue · click any cell to open its source page">
       <table className="text-sm w-full">
         <thead>
           <tr className="text-left text-[11px] uppercase tracking-wide text-zinc-500">
             <th className="px-2 py-1">Item</th>
             <th className="px-2 py-1 text-right">L mm</th>
+            {clamp && <th className="px-2 py-1">Clamping range</th>}
             <th className="px-2 py-1 text-right">PU</th>
-            <th className="px-2 py-1">Material no.</th>
+            <th className="px-2 py-1">Mat.-Nr. (sheet)</th>
+            <th className="px-2 py-1">Art.-Nr. (catalogue)</th>
             <th className="px-2 py-1">Note</th>
           </tr>
         </thead>
@@ -52,8 +60,41 @@ function ProductTable({ d, onOpen }: { d: any; onOpen: Open }) {
               >
                 <td className="px-2 py-1 mono">{r.item}</td>
                 <td className="px-2 py-1 text-right">{fmt(r.length_mm)}</td>
+                {clamp && (
+                  <td className="px-2 py-1">
+                    {r.cl_min_mm != null && r.cl_max_mm != null ? (
+                      <div className="flex items-center gap-2" title="clamping length from the product sheet">
+                        <div className="relative h-2 w-28 bg-zinc-100 rounded">
+                          <div className="absolute h-2 bg-emerald-500/70 rounded" style={{ left: `${(r.cl_min_mm / maxCL) * 100}%`, width: `${Math.max(2, ((r.cl_max_mm - r.cl_min_mm) / maxCL) * 100)}%` }} />
+                        </div>
+                        <span className="text-xs">{fmt(r.cl_min_mm)}–{fmt(r.cl_max_mm)}</span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-zinc-400">not documented</span>
+                    )}
+                  </td>
+                )}
                 <td className="px-2 py-1 text-right">{fmt(r.packing_unit)}</td>
-                <td className="px-2 py-1 mono">{r.mat_no}</td>
+                <td className="px-2 py-1" onClick={(e) => stop(e, () => onOpen({ doc_id: r.doc_id, page: r.page, quote: r.mat_no }))}>
+                  <span className={numCls(r.mat_no)}>{r.mat_no ?? "—"}</span>
+                </td>
+                <td className="px-2 py-1">
+                  {(r.art_nos || []).length === 0 && <span className="text-xs text-zinc-400">—</span>}
+                  {(r.art_nos || []).map((a: any) => (
+                    <button
+                      key={a.number + a.catalogue}
+                      onClick={(e) => stop(e, () => onOpen({ doc_id: a.doc_id, page: a.page, quote: a.number }))}
+                      className="mr-2 text-left hover:underline"
+                      title={`${a.catalogue}, p. ${a.page}`}
+                    >
+                      <span className={numCls(a.number)}>{a.number}</span>
+                      <span className="text-[10px] text-zinc-500 ml-1">
+                        {a.catalogue.replace(" 2025", "")} p.{a.page}
+                        {a.number !== r.mat_no && r.mat_no ? " ≠ sheet" : ""}
+                      </span>
+                    </button>
+                  ))}
+                </td>
                 <td className="px-2 py-1 text-xs text-zinc-500">
                   {[r.description, r.colour, r.discontinued ? "discontinued" : null].filter(Boolean).join(" · ")}
                 </td>

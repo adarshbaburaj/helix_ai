@@ -51,11 +51,23 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
     t = viz.get("type")
     if t == "product_table":
         rows = fb_data.get("variants") or (T.variants_raw(viz["keys"][0]) if viz.get("keys") else [])
+        items = [r["item"] for r in rows]
+        art: dict[str, list] = {}
+        if items:  # catalogue Art.-Nr. per item, each with its own catalogue page (may differ from the sheet Mat.-Nr.)
+            qm = ",".join("?" * len(items))
+            for a in T.q(f"SELECT item, number, catalogue, src_doc, src_page FROM matno WHERE kind='catalogue_artno' "
+                         f"AND item IN ({qm}) ORDER BY catalogue", *items):
+                if all((x["number"], x["catalogue"]) != (a["number"], a["catalogue"]) for x in art.get(a["item"], [])):
+                    art.setdefault(a["item"], []).append({"number": a["number"], "catalogue": a["catalogue"], **_src(a)})
         out = [{"item": r["item"], "length_mm": r["length_mm"], "tl_mm": r.get("tl_mm"), "packing_unit": r["packing_unit"],
-                "mat_no": r["mat_no"], "description": r.get("description"), "colour": r.get("colour"),
+                "mat_no": r["mat_no"], "art_nos": art.get(r["item"], []), "cl_min_mm": r.get("cl_min_mm"),
+                "cl_max_mm": r.get("cl_max_mm"), "description": r.get("description"), "colour": r.get("colour"),
                 "discontinued": bool(r.get("discontinued")), **_src(r)} for r in rows]
-        return {"rows": out, "highlight": viz.get("highlight", []), "ghost": viz.get("ghost"),
-                "ghost_length": viz.get("ghost_length")}
+        asked = [h["number"] for h in fb_data.get("matno_hits", [])] + list(getattr(route, "ent", {}).get("matnos", []) if route else [])
+        return {"code": (viz.get("keys") or [None])[0], "rows": out, "highlight": viz.get("highlight", []),
+                "ghost": viz.get("ghost"), "ghost_length": viz.get("ghost_length"),
+                "asked_numbers": list(dict.fromkeys(asked)),
+                "has_clamp": any(r["cl_min_mm"] is not None and r["cl_max_mm"] is not None for r in out)}
     if t == "compat_matrix":
         keys = viz.get("keys") or []
         subs = viz.get("substrates") or ["steel", "timber", "concrete", "aerated_concrete"]

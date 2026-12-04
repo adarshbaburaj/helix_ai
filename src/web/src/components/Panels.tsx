@@ -168,6 +168,7 @@ export function EvalTab() {
   const runs = ["dev", "train", "extra", "synthetic", "test"].filter((k) => d[k]);
   return (
     <div className="flex flex-col gap-4">
+      {d.ladder ? <Ladder l={d.ladder} /> : <div className="text-sm text-zinc-500">No ladder yet: uv run python -m helix_ai.eval.ladder</div>}
       {runs.length === 0 && <div className="text-sm text-zinc-500">No eval run yet: uv run python -m helix_ai.eval.run_eval --split dev</div>}
       {runs.map((k) => {
         const s = d[k].summary;
@@ -183,6 +184,8 @@ export function EvalTab() {
               <Metric label="Fully correct (judge = 2)" v={pct(s.correct_2)} />
               <Metric label="Must-not-say violations" v={String(s.must_not_violations)} good={s.must_not_violations === 0} />
               <Metric label="Source doc / page" v={`${pct(s.src_doc_accuracy)} / ${pct(s.src_page_accuracy)}`} />
+              {s.src_page_accuracy_ext && <Metric label="Source page incl. extra items" v={pct(s.src_page_accuracy_ext)} />}
+              <Metric label="Answered without LLM" v={s.no_llm_share == null ? "n/a" : `${Math.round(s.no_llm_share * 100)}%`} />
               <Metric label="Correctness (0–2)" v={String(s.correctness_mean ?? "n/a")} />
               <Metric label="Must-have recall" v={String(s.must_have_recall ?? "n/a")} />
               <Metric label="Latency p50 / p95" v={`${s.latency_p50_s ?? "–"} s / ${s.latency_p95_s ?? "–"} s`} />
@@ -252,6 +255,102 @@ export function Session({ feed, onSelect }: { feed: { ts: number; source: string
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const CFG_LABEL: Record<string, string> = {
+  fast_only: "8B only",
+  main_only: "70B only",
+  routed_no_templates: "routed 8B/70B",
+  routed: "routed + templates (current)",
+};
+
+function Ladder({ l }: { l: any }) {
+  const vs: any[] = l.versions || [];
+  const W = 760,
+    H = 220,
+    x0 = 40,
+    y0 = 20;
+  const x = (i: number) => x0 + (i * (W - x0 - 20)) / Math.max(1, vs.length - 1);
+  const y = (v: number) => y0 + (H - y0 - 40) * (1 - v / 2);
+  const pts = vs.map((v, i) => `${x(i)},${y(v.correctness_mean)}`).join(" ");
+  const cfg: any[] = l.configs || [];
+  const maxLat = Math.max(1, ...cfg.map((c) => c.latency_p95_s ?? 0));
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200 p-4 flex flex-col gap-4">
+      <div>
+        <div className="flex items-baseline gap-3">
+          <h3 className="font-semibold">Dev ladder: correctness per version</h3>
+          <span className="text-xs text-zinc-500">{l.note}</span>
+        </div>
+        <svg width={W} height={H} className="mt-2">
+          {[0, 0.5, 1, 1.5, 2].map((t) => (
+            <g key={t}>
+              <line x1={x0} x2={W - 10} y1={y(t)} y2={y(t)} stroke="#f4f4f5" />
+              <text x={x0 - 6} y={y(t) + 3} fontSize="10" textAnchor="end" fill="#71717a">
+                {t}
+              </text>
+            </g>
+          ))}
+          <polyline points={pts} fill="none" stroke="#f59e0b" strokeWidth={2} />
+          {vs.map((v, i) => (
+            <g key={v.run}>
+              <circle cx={x(i)} cy={y(v.correctness_mean)} r={4} fill={i === vs.length - 1 ? "#b45309" : "#f59e0b"}>
+                <title>{`${v.tag}\ncorrectness ${v.correctness_mean} · fully correct ${Math.round((v.correct_2 ?? 0) * 100)}% · p50 ${v.latency_p50_s}s`}</title>
+              </circle>
+              <text x={x(i)} y={y(v.correctness_mean) - 8} fontSize="9" textAnchor="middle" fill="#3f3f46">
+                {v.correctness_mean}
+              </text>
+              <text x={x(i)} y={H - 22} fontSize="9" textAnchor="middle" fill="#52525b">
+                {v.label}
+              </text>
+              <text x={x(i)} y={H - 10} fontSize="8" textAnchor="middle" fill="#a1a1aa">
+                {Math.round((v.correct_2 ?? 0) * 20)}/20
+              </text>
+            </g>
+          ))}
+        </svg>
+      </div>
+      {cfg.length > 0 && (
+        <div>
+          <h3 className="font-semibold">Latency by configuration (cache off)</h3>
+          <table className="text-xs mt-2">
+            <thead>
+              <tr className="text-left text-zinc-500">
+                <th className="pr-3">Config</th>
+                <th className="pr-3">n</th>
+                <th className="pr-3">outcome</th>
+                <th className="pr-3">no-LLM</th>
+                <th className="pr-3 w-[340px]">p50 ▮ / p95 ▯ (s)</th>
+                <th>run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cfg.map((c) => (
+                <tr key={c.config} className="border-t border-zinc-100">
+                  <td className="pr-3 py-1 font-medium">{CFG_LABEL[c.config] ?? c.config}</td>
+                  <td className="pr-3">{c.n}</td>
+                  <td className="pr-3">{Math.round(c.outcome_accuracy * 100)}%</td>
+                  <td className="pr-3">{c.no_llm_share == null ? "–" : `${Math.round(c.no_llm_share * 100)}%`}</td>
+                  <td className="pr-3">
+                    <div className="relative h-4 w-[320px]">
+                      <div className="absolute h-4 border border-zinc-400 rounded-sm" style={{ width: `${(c.latency_p95_s / maxLat) * 100}%` }} />
+                      <div className="absolute h-4 bg-amber-500 rounded-sm" style={{ width: `${Math.max(0.5, (c.latency_p50_s / maxLat) * 100)}%` }} />
+                      <span className="absolute left-full ml-2 whitespace-nowrap">
+                        {c.latency_p50_s} / {c.latency_p95_s}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="mono text-zinc-500">
+                    {c.run} · {c.splits}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

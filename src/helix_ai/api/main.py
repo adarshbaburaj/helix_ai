@@ -296,6 +296,8 @@ def eval_latest() -> dict:
         out[p.stem.replace("eval_latest_", "")] = json.loads(p.read_text())
     cl = REPO_ROOT / "docs" / "prompt_changelog.json"
     out["history"] = json.loads(cl.read_text()) if cl.exists() else []
+    ld = settings.outputs_dir / "ladder.json"
+    out["ladder"] = json.loads(ld.read_text()) if ld.exists() else None
     vl = settings.outputs_dir / "verifier_log.jsonl"
     out["verifier_events"] = sum(1 for _ in vl.open()) if vl.exists() else 0
     return out

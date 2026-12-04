@@ -418,27 +418,55 @@ function ClampChart({ rows, buildup, onOpen }: { rows: any[]; buildup: number; o
 }
 
 function Checklist({ d, onPick }: { d: any; onPick: (s: string) => void }) {
-  const labels: Record<string, string> = {
-    sleeve_code: "Sleeve product code",
-    fastener_code: "Fastener product code",
-    product_code: "Product code or material no. (box label)",
-    buildup_mm: "Build-up thickness (mm)",
-    substrate: "Substrate",
-  };
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState<Record<string, string>>({});
+  const missing: string[] = d.missing || [];
+  const done = missing.every((m) => chosen[m]);
+  const set = (m: string, v: string) => setChosen({ ...chosen, [m]: chosen[m] === v ? "" : v });
   return (
-    <Card title="To answer this I need" note="pick or type the missing information">
-      {(d.missing || []).map((m: string) => (
-        <div key={m} className="mb-3">
-          <div className="text-sm">☐ {labels[m] ?? m}</div>
-          <div className="flex flex-wrap gap-1 mt-1">
-            {(d.quick_picks?.[m] || []).slice(0, 18).map((c: string) => (
-              <button key={c} onClick={() => onPick(c)} className="text-xs mono px-2 py-0.5 rounded border border-zinc-300 hover:bg-amber-50">
-                {c}
-              </button>
-            ))}
+    <Card title="To answer this I need" note="quick picks come from the registry; pick one per line, then ask again">
+      {missing.map((m) => {
+        const all: string[] = d.quick_picks?.[m] || [];
+        const f = (filter[m] || "").toLowerCase();
+        const shown = all.filter((c) => !f || c.toLowerCase().includes(f));
+        return (
+          <div key={m} className="mb-3">
+            <div className="text-sm flex items-center gap-2">
+              <span>{chosen[m] ? "☑" : "☐"}</span>
+              <span>{d.questions?.[m] ?? m}</span>
+              {chosen[m] && <span className="mono text-emerald-700">{chosen[m]}</span>}
+            </div>
+            {all.length > 0 ? (
+              <>
+                {all.length > 16 && (
+                  <input placeholder="filter…" className="mt-1 text-xs border rounded px-2 py-0.5 w-40" value={filter[m] || ""} onChange={(e) => setFilter({ ...filter, [m]: e.target.value })} />
+                )}
+                <div className="flex flex-wrap gap-1 mt-1 max-h-28 overflow-y-auto">
+                  {shown.map((c) => (
+                    <button key={c} onClick={() => set(m, c)} className={`text-xs mono px-2 py-0.5 rounded border ${chosen[m] === c ? "bg-amber-400 border-amber-500" : "border-zinc-300 hover:bg-amber-50"}`}>
+                      {SUBSTRATE_LABEL[c] ?? c}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <input
+                placeholder={m === "buildup_mm" ? "mm" : "type it"}
+                className="mt-1 text-xs border rounded px-2 py-0.5 w-32"
+                value={chosen[m] || ""}
+                onChange={(e) => setChosen({ ...chosen, [m]: e.target.value ? e.target.value + (m === "buildup_mm" && /^\d+$/.test(e.target.value) ? " mm" : "") : "" })}
+              />
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
+      <button
+        disabled={!missing.some((m) => chosen[m])}
+        onClick={() => onPick(missing.filter((m) => chosen[m]).map((m) => (m === "substrate" ? SUBSTRATE_LABEL[chosen[m]] ?? chosen[m] : chosen[m])).join(", "))}
+        className="text-sm px-3 py-1 rounded bg-zinc-900 text-white disabled:opacity-40"
+      >
+        {done ? "Ask again with these" : "Ask again with what I picked"}
+      </button>
     </Card>
   );
 }

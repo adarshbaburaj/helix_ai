@@ -93,3 +93,10 @@ def test_range_charts():
     assert viz["type"] == "range_chart" and viz["metric"] == "pullthrough"
     assert d["tested"] and all(p["products"] and all(x["doc_id"] for x in p["products"]) for p in d["tested"])
     assert d["asked_thickness_mm"] == 2.0 and 2.0 not in [p["thickness_mm"] for p in d["tested"]]  # gap, not a value
+
+
+def test_checklist_quick_picks():
+    _, d = panel(ITEMS["FS-036"]["Question"])  # 'Passt die Tülle auf unsere Schraube?'
+    assert set(d["missing"]) == {"sleeve_code", "fastener_code"}
+    assert "RP50n" in d["quick_picks"]["sleeve_code"] and "BS-6,1" in d["quick_picks"]["fastener_code"]
+    assert d["questions"]["sleeve_code"].startswith("Welche Tülle")  # asked in German, ask-back in German

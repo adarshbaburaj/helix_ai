@@ -48,6 +48,25 @@ def _src(r: dict) -> dict:
     return {"doc_id": r.get("src_doc"), "page": r.get("src_page")}
 
 
+ASK_BACK = {  # the checklist's ask-back questions, in the user's language
+    "sleeve_code": {"de": "Welche Tülle (Produktcode) verwenden Sie?", "en": "Which sleeve (product code) do you use?",
+                    "fr": "Quelle douille (code produit) utilisez-vous ?", "it": "Quale bussola (codice prodotto) utilizza?"},
+    "fastener_code": {"de": "Welche Schraube (Produktcode) verwenden Sie?", "en": "Which fastener (product code) do you use?",
+                      "fr": "Quelle vis (code produit) utilisez-vous ?", "it": "Quale vite (codice prodotto) utilizza?"},
+    "product_code": {"de": "Welcher Produktcode oder welche Materialnummer steht auf dem Etikett?",
+                     "en": "Which product code or material number is on the box label?",
+                     "fr": "Quel code produit ou numéro d'article figure sur l'étiquette ?",
+                     "it": "Quale codice prodotto o numero di materiale è sull'etichetta?"},
+    "buildup_mm": {"de": "Wie dick ist der Dachaufbau (Klemmlänge) in mm?", "en": "How thick is the roof build-up (clamping length) in mm?",
+                   "fr": "Quelle est l'épaisseur du complexe (longueur de serrage) en mm ?",
+                   "it": "Qual è lo spessore del pacchetto (lunghezza di serraggio) in mm?"},
+    "substrate": {"de": "Auf welchem Untergrund wird befestigt?", "en": "Which substrate do you fasten into?",
+                  "fr": "Sur quel support fixez-vous ?", "it": "Su quale supporto si fissa?"},
+    "membrane": {"de": "Welche Dachbahn (Typ und Dicke)?", "en": "Which membrane (type and thickness)?",
+                 "fr": "Quelle membrane (type et épaisseur) ?", "it": "Quale membrana (tipo e spessore)?"},
+}
+
+
 def viz_data(viz: dict, fb_data: dict, route) -> dict:
     t = viz.get("type")
     if t == "product_table":
@@ -139,14 +158,23 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
                 "doc": did[0]["doc_id"] if did else None,
                 "note": "isoweld pull-through test table; design values in the Roof Calculator take precedence"}
     if t == "checklist":
-        picks = {}
-        if "sleeve_code" in viz.get("missing", []):
-            picks["sleeve_code"] = [r["code"] for r in T.q("SELECT code FROM product WHERE family='sleeve' AND private_label IS NULL")]
-        if "fastener_code" in viz.get("missing", []) or "product_code" in viz.get("missing", []):
-            picks["fastener_code"] = [r["code"] for r in T.q("SELECT code FROM product WHERE family='fastener' AND private_label IS NULL")]
-        if "substrate" in viz.get("missing", []):
-            picks["substrate"] = ["steel", "timber", "concrete", "aerated_concrete"]
-        return {"missing": viz.get("missing", []), "quick_picks": picks}
+        missing = viz.get("missing", [])
+        lang = getattr(route, "lang", "en") if route else "en"
+        fam = lambda f: [r["code"] for r in T.q("SELECT code FROM product WHERE family=? AND private_label IS NULL ORDER BY code", f)]  # noqa: E731
+        picks: dict = {}
+        if "sleeve_code" in missing:
+            picks["sleeve_code"] = fam("sleeve")
+        if "fastener_code" in missing:
+            picks["fastener_code"] = fam("fastener")
+        if "product_code" in missing:
+            picks["product_code"] = fam("fastener") + fam("sleeve") + fam("stress_plate")
+        if "substrate" in missing:
+            picks["substrate"] = [r["substrate"] for r in T.q("SELECT DISTINCT substrate FROM substrate_support ORDER BY substrate")]
+        if "membrane" in missing:
+            picks["membrane"] = [r["membrane_type"] for r in T.q("SELECT DISTINCT membrane_type FROM pullthrough ORDER BY 1")]
+        return {"missing": missing, "quick_picks": picks, "lang": lang,
+                "questions": {m: ASK_BACK.get(m, {}).get(lang) or ASK_BACK.get(m, {}).get("en") or m for m in missing},
+                "free_input": [m for m in missing if m not in picks]}
     if t == "comparison" and viz.get("systems"):
         mx = T.q("SELECT system, system_type, subsystem, component_type, component, fastener, fastener_material, substrate, "
                  "src_doc, src_page FROM system_matrix")

@@ -122,3 +122,22 @@ def test_unknown_matno_near_numbers():
 def test_predrill_table():
     _, d = panel(ITEMS["FS-006"]["Question"])
     assert d["rows"] and all(sourced(r) for r in d["rows"]) and "Aquapanel" in d["board"]
+
+
+def test_panels_render_in_react():
+    """Server-render every practice question's panel with the real React components (esbuild + node)."""
+    import json as _json
+    import shutil
+    import subprocess
+
+    web = settings.data_dir.parent / "src" / "web"
+    if not shutil.which("node") or not (web / "node_modules" / ".bin" / "esbuild").exists():
+        pytest.skip("node / web dependencies not installed")
+    tmp = settings.data_dir / "tmp"  # payloads hold registry values: data/ is gitignored
+    tmp.mkdir(parents=True, exist_ok=True)
+    pay = {q: dict(zip(("viz", "data"), panel(ITEMS[q]["Question"]))) for q in sorted(EXPECTED)}
+    (tmp / "viz_payloads.json").write_text(_json.dumps(pay, ensure_ascii=False, default=str))
+    subprocess.run([str(web / "node_modules" / ".bin" / "esbuild"), "scripts/render_check.tsx", "--bundle", "--platform=node",
+                    "--jsx=automatic", f"--outfile={tmp / 'render_check.cjs'}", "--log-level=warning"], cwd=web, check=True)
+    r = subprocess.run(["node", str(tmp / "render_check.cjs"), str(tmp / "viz_payloads.json")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

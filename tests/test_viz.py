@@ -74,3 +74,13 @@ def test_combinations_matrix():
     viz, d = panel("Welche Lastverteilteller kann ich mit der TI-T25-6,3 kombinieren?")
     if viz.get("mode") == "combinations":
         assert d["codes"] and all(sourced(c) for c in d["cells"] if c["status"] == "documented")
+
+
+def test_selection_panel_and_render():
+    from helix_ai.engine import fr_images
+    _, d = panel(ITEMS["FS-X09"]["Question"])
+    b = d["best"]
+    assert b["clamp_min_mm"] <= d["buildup_mm"] <= b["clamp_max_mm"] and b["src_doc"] and b["f_doc"]
+    assert all(sourced(s) for s in d["sleeve_items"])
+    assert d["image"]["name"] == "PSI_Concrete_Thick insu_R50_TIA-T25-6,3.jpg" and "not to scale" in d["image"]["label"]
+    assert fr_images.match("steel", "BS-6,1×60", "RP50n") is None  # no render for this combination: show none

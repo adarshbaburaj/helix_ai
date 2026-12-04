@@ -147,6 +147,16 @@ def media(name: str):
     return FileResponse(p)
 
 
+@app.get("/api/fr_image/{name}")
+def fr_image(name: str):
+    """Official SFS system renders, served only by exact name from the indexed FR Images folder."""
+    from ..engine import fr_images
+    p = fr_images.index().get(name)
+    if p is None:
+        raise HTTPException(404)
+    return FileResponse(p, headers={"Cache-Control": "max-age=3600"})
+
+
 # ------------------------------------------------------------------ sources
 
 @lru_cache(maxsize=2048)

@@ -200,7 +200,10 @@ export function SelectionViz({ d, onOpen }: { d: any; onOpen: Open }) {
           {/* build-up */}
           <rect x={x0} y={y(d.buildup_mm)} width={300} height={y(0) - y(d.buildup_mm)} fill="#fde68a" stroke="#d97706" />
           <text x={x0 + 8} y={(y(d.buildup_mm) + y(0)) / 2} fontSize="12" fill="#92400e">
-            build-up {fmt(d.buildup_mm)} mm
+            insulation / build-up {fmt(d.buildup_mm)} mm
+          </text>
+          <text x={x0} y={H - 4} fontSize="10" fill="#71717a" fontStyle="italic">
+            schematic, not to scale
           </text>
           <rect x={x0} y={y(d.buildup_mm) - 6} width={300} height={6} fill="#3f3f46" />
           <text x={x0 + 8} y={y(d.buildup_mm) - 10} fontSize="11" fill="#3f3f46">
@@ -223,6 +226,15 @@ export function SelectionViz({ d, onOpen }: { d: any; onOpen: Open }) {
           <rect x={x0 + 256} y={y(d.buildup_mm) - 2} width={10} height={Math.max(8, y(d.buildup_mm - b.sleeve_length_mm) - y(d.buildup_mm))} fill="#e4e4e7" stroke="#52525b" />
           <line x1={x0 + 261} x2={x0 + 261} y1={y(d.buildup_mm)} y2={y(0) + 18} stroke="#18181b" strokeWidth="3" />
         </svg>
+        {d.image && (
+          <figure className="w-[260px] shrink-0">
+            <img src={d.image.url} alt={d.image.caption} className="w-full rounded border border-zinc-200 bg-white" loading="lazy" />
+            <figcaption className="text-[11px] text-zinc-600 mt-1">
+              <div className="mono">{d.image.caption}</div>
+              <div className="text-zinc-500 italic">schematic, not to scale · official SFS render ({d.image.name})</div>
+            </figcaption>
+          </figure>
+        )}
         <div className="text-sm flex-1 min-w-[240px]">
           <div className="font-semibold mb-1">Parts list</div>
           <table className="w-full">

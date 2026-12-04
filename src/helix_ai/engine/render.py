@@ -6,6 +6,7 @@ import re
 
 from ..normalize import swiss_spelling
 from ..registry import tools as T
+from . import fr_images as FRI
 
 LABELS = {
     "de": {"src": "Quellen", "conf": "KI Konfidenz", "high": "Hoch", "medium": "Mittel", "low": "Niedrig", "dash": "Details auf dem Dashboard."},
@@ -108,7 +109,8 @@ def viz_data(viz: dict, fb_data: dict, route) -> dict:
                 "alternatives": [pick(a) for a in d.get("alternatives", [])],
                 "preassembled": [{"item": p["item"], "cl_min_mm": p["cl_min_mm"], "cl_max_mm": p["cl_max_mm"],
                                   "mat_no": p["mat_no"], **_src(p)} for p in d.get("preassembled", [])],
-                "schematic": True}
+                "schematic": True,
+                "image": FRI.match(d.get("substrate"), b["fastener_item"], b["sleeve_type"], d.get("buildup_mm")) if b else None}
     if t == "range_chart" and viz.get("metric") == "rpm":
         rows = fb_data.get("install") or []
         bars = []

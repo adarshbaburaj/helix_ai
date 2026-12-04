@@ -118,7 +118,10 @@ async def ask_multimodal(text: str | None = Form(None), lang: str | None = Form(
         question = perceive.augment_question(question, pv)
     if not question:
         raise HTTPException(400, "no question (text or audio) given")
-    res = _public(await loop.run_in_executor(None, pipeline.ask, question, lang))
+    if perception.get("vision", {}).get("decision") == "confirm":  # misread label number → confirm first
+        res = _public(await loop.run_in_executor(None, pipeline.confirm_numbers, question, perception["vision"]["misread"], lang))
+    else:
+        res = _public(await loop.run_in_executor(None, pipeline.ask, question, lang))
     res["perception"] = perception
     if img_path:
         res["image_url"] = f"/api/media/{img_path.name}"

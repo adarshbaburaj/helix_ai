@@ -40,12 +40,53 @@ def read_label(data: bytes) -> dict:
             "model": settings.vision_model, "latency_s": round(r.latency_s, 2)}
 
 
+NUM7 = re.compile(r"(?<![\d.,])(\d{7})(?![\d.,]?\d)")
+
+CONFIRM = {"de": ("Meinten Sie {opts}?", " oder "), "en": ("Did you mean {opts}?", " or "),
+           "fr": ("Vouliez-vous dire {opts} ?", " ou "), "it": ("Intendeva {opts}?", " oppure ")}
+CONFIRM_LEAD = {"de": "Auf dem Etikett habe ich die Nummer {n} gelesen; diese Nummer ist in den Unterlagen nicht dokumentiert.",
+                "en": "I read the number {n} on the label; this number is not documented.",
+                "fr": "J'ai lu le numéro {n} sur l'étiquette ; ce numéro n'est pas documenté.",
+                "it": "Sull'etichetta ho letto il numero {n}; questo numero non è documentato."}
+
+
+def misread_numbers(label_text: str, codes_on_label: list[str]) -> list[dict]:
+    """7-digit numbers on the label that are NOT in the registry but within edit distance 1 of a registry number.
+    Vision models misread digits (2156413 read as 2158413): never answer on such a number, ask to confirm."""
+    out = []
+    for n in dict.fromkeys(NUM7.findall(label_text or "")):
+        if T.known_number(n):
+            hits = T.lookup_matno(n)["data"]
+            if not codes_on_label or any(h["code"] in codes_on_label for h in hits):
+                continue
+            # a valid number of another product than the code printed next to it: likely a misread digit
+            near = [c for c in T.near_numbers(n, 1) if c["code"] in codes_on_label]
+            if near:
+                out.append({"read": n, "candidates": near[:3], "conflict": [h["item"] for h in hits]})
+            continue
+        near = T.near_numbers(n, 1)
+        if near:  # candidates whose product code is also printed on the label first
+            near.sort(key=lambda c: (c["code"] not in codes_on_label, c["kind"] != "sheet_matno", c["number"]))
+            out.append({"read": n, "candidates": near[:3]})
+    return out
+
+
+def confirm_question(misread: list[dict], lang: str) -> str:
+    lang = lang if lang in CONFIRM else "en"
+    q, sep = CONFIRM[lang]
+    parts = []
+    for m in misread:
+        opts = sep.join(f"{c['number']} ({c['item']})" for c in m["candidates"])
+        parts.append(CONFIRM_LEAD[lang].format(n=m["read"]) + " " + q.format(opts=opts))
+    return " ".join(parts)
+
+
 def perceive(data: bytes, question: str = "") -> dict:
     rd = read_label(data)
     ent = T.resolve(rd.get("text", "")) if rd.get("text") else {"codes": [], "items": [], "matnos": []}
     exact = []
     for m in ent.get("matnos", []):
-        exact += [{"item": v["item"], "code": v["code"], "mat_no": v["mat_no"], "via": "material number on label"}
+        exact += [{"item": v["item"], "code": v["code"], "mat_no": v["mat_no"] or v["number"], "via": "material number on label"}
                   for v in T.lookup_matno(m)["data"]]
     for it in ent.get("items", []):
         v = T.exists(it)["data"].get("variant")
@@ -58,7 +99,10 @@ def perceive(data: bytes, question: str = "") -> dict:
         candidates = gallery.search(data, k=3)
     except Exception:  # noqa: BLE001  (gallery is optional)
         candidates = []
-    if exact:
+    misread = misread_numbers(rd.get("text", ""), ent.get("codes", []))
+    if misread:
+        decision = "confirm"  # a near-miss number on the label: ask before answering on it
+    elif exact:
         decision = "exact"
     elif codes:
         decision = "code_only"  # family known, length unknown → ask for length
@@ -66,7 +110,7 @@ def perceive(data: bytes, question: str = "") -> dict:
         decision = "candidates"
     else:
         decision = "unknown"
-    return {"label": rd, "exact": exact, "codes": codes, "candidates": candidates, "decision": decision}
+    return {"label": rd, "exact": exact, "codes": codes, "candidates": candidates, "decision": decision, "misread": misread}
 
 
 def augment_question(question: str, pv: dict) -> str:

@@ -109,6 +109,8 @@ def _citations(claims: list[dict], fb: F.FactBook, pages: list[dict], lang: str,
 
 
 def _confidence(intent: str, ans: dict, v_ok: bool, dropped: int, top_score: float, fb: F.FactBook) -> str:
+    if ans.get("_force_conf"):
+        return ans["_force_conf"]
     if not v_ok:
         return "low"
     model_conf = ans.get("confidence", "medium")
@@ -121,6 +123,27 @@ def _confidence(intent: str, ans: dict, v_ok: bool, dropped: int, top_score: flo
     if dropped > 0 and model_conf == "high":
         return "medium"
     return model_conf
+
+
+def confirm_numbers(question: str, misread: list[dict], lang: str | None = None) -> dict:
+    """Photo label with a near-miss number: ask 'Meinten Sie 2156413 (BS-6,1×300)?' instead of answering on it."""
+    from ..vision.perceive import confirm_question
+    t0 = time.perf_counter()
+    ro = route(question or "?", lang)
+    fb = F.FactBook()
+    for m in misread:
+        for c in m["candidates"]:
+            fb.add(f"Number {c['number']} ({'product-sheet Mat.-Nr.' if c['kind'] == 'sheet_matno' else 'catalogue Art.-Nr.'}) "
+                   f"is {c['item']}.", {"doc_id": c["src_doc"], "page": c["src_page"], "quote": c["row_text"]})
+    fb.outcome = "clarify"
+    ans = {"outcome": "clarify", "answer": confirm_question(misread, ro.lang), "follow_up_question": "", "confidence": "medium",
+           "claims": [{"text": f["text"], "evidence_id": f["id"], "quote": f["quote"][:60]} for f in fb.items], "_template": True,
+           "_force_conf": "medium"}
+    v = {"ok": True, "violations": [], "claims_kept": ans["claims"], "claims_dropped": []}
+    ro.intent, ro.rule = "clarify", "label_number_confirm"
+    return _finish(question, ro.lang, ro, fb, ans, [], 1.0, {}, t0, "template",
+                   {"route": ro.as_dict(), "facts": fb.items, "evidence": [], "model": "template", "llm_calls": [],
+                    "misread": misread}, 0, v)
 
 
 def ask(question: str, lang: str | None = None, context: dict | None = None) -> dict:

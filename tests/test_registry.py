@@ -196,3 +196,15 @@ def test_llm_hard_deadline(monkeypatch):
     except llm.LLMTimeout:
         pass
     assert time.monotonic() - t0 < 1.5
+
+
+def test_label_number_misread_confirmation():
+    from helix_ai.engine.pipeline import confirm_numbers
+    from helix_ai.vision.perceive import confirm_question, misread_numbers
+    m = misread_numbers("SFS BS-6,1x300 2158413 500 St.", ["BS-6,1"])
+    assert m and m[0]["candidates"][0]["number"] == "2156413" and m[0]["candidates"][0]["item"] == "BS-6,1×300"
+    assert "Meinten Sie 2156413 (BS-6,1×300)?" in confirm_question(m, "de")
+    assert misread_numbers("2156413", ["BS-6,1"]) == []  # exact and consistent with the code on the label
+    assert misread_numbers("9999999", []) == []  # nothing near: no prompt
+    r = confirm_numbers("Was ist das?", m)
+    assert r["outcome"] == "clarify" and r["confidence"] == "medium" and "2158413" not in r["claims"][0]["text"]

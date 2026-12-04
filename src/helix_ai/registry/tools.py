@@ -200,6 +200,30 @@ def catalogue_numbers(item: str) -> list[dict]:
     return list({r["catalogue"]: r for r in reversed(rows)}.values())[::-1]
 
 
+@lru_cache(maxsize=1)
+def _all_numbers() -> tuple[str, ...]:
+    return tuple(r["number"] for r in q("SELECT DISTINCT number FROM matno"))
+
+
+def near_numbers(n: str, max_dist: int = 1) -> list[dict]:
+    """Registry numbers within edit distance max_dist of a (mis)read number, e.g. OCR '2158413' → 2156413 (BS-6,1×300).
+    Exact matches are excluded; each hit carries the item and the number type."""
+    from rapidfuzz.distance import Levenshtein
+    out = []
+    for cand in _all_numbers():
+        if cand != n and abs(len(cand) - len(n)) <= max_dist and Levenshtein.distance(cand, n, score_cutoff=max_dist) <= max_dist:
+            for h in lookup_matno(cand)["data"]:
+                out.append({"number": cand, "item": h["item"], "code": h["code"], "kind": h["kind"],
+                            "catalogue": h.get("catalogue"), "src_doc": h["num_doc"], "src_page": h["num_page"],
+                            "row_text": h["num_row_text"]})
+    seen, uniq = set(), []
+    for o in out:
+        if (o["number"], o["item"]) not in seen:
+            seen.add((o["number"], o["item"]))
+            uniq.append(o)
+    return uniq
+
+
 def known_number(n: str) -> bool:
     return bool(q("SELECT 1 FROM matno WHERE number=? LIMIT 1", n))
 

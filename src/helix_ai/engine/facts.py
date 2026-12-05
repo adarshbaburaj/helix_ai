@@ -85,6 +85,17 @@ def catalogue_facts(fb: "FactBook", v: dict, asked: str) -> None:
             break  # one mention is enough
 
 
+def same_number_catalogue(number: str, item: str, lang: str | None) -> dict | None:
+    """The catalogue row that lists `item` under `number` (same as its product-sheet Mat.-Nr.), preferring the
+    catalogue in the question's language, else the German one."""
+    rows = [c for c in T.q("SELECT * FROM matno WHERE item=? AND number=? AND kind='catalogue_artno' ORDER BY src_page",
+                           item, str(number))]
+    if not rows:
+        return None
+    want = (lang or "").upper()
+    return next((r for r in rows if r["lang"] == want), None) or next((r for r in rows if r["lang"] == "DE"), rows[0])
+
+
 def question_l(route) -> str:
     return (route.ent.get("_question") or "").lower()
 
@@ -276,7 +287,16 @@ def build(route) -> FactBook:
                     fb.add(f"Material no. {mn} (product-sheet Mat.-Nr.) is {desc}.",
                            {"doc_id": v["src_doc"], "page": v["src_page"], "quote": v["row_text"]})
                 elif any(h["kind"] == "sheet_matno" and h["item"] == v["item"] for h in hits):
-                    continue  # the catalogue uses the same number: the product-sheet fact covers it
+                    # the catalogue uses the same number: name the catalogue row too, so it can be cited (dev FS-X06:
+                    # the reviewer cites the catalogue page); one catalogue, the question's language first
+                    if any(f["text"].startswith(f"The catalogue") and v["item"] in f["text"] for f in fb.items):
+                        continue
+                    cat = same_number_catalogue(mn, v["item"], route.lang)
+                    if cat:
+                        fb.add(f"The catalogue {cat['catalogue']} (p. {cat['src_page']}) lists {v['item']} under the same "
+                               f"number {mn} (Art.-Nr.); catalogue row: {cat['row_text']}.",
+                               {"doc_id": cat["src_doc"], "page": cat["src_page"], "quote": cat["row_text"]})
+                    continue
                 else:
                     fb.add(f"{mn} is the catalogue article no. (Art.-Nr.) of {desc} in {v['catalogue']} (p. {v['num_page']})"
                            + (f"; the product-sheet material no. of {v['item']} is {v['mat_no']}" if v.get("mat_no") else "") + ".",
@@ -470,3 +490,35 @@ def build(route) -> FactBook:
             fb.viz = {"type": "product_table", "keys": [c], "highlight": e["items"]}
             fb.data["variants"] = T.variants_raw(c)
     return fb
+
+
+def catalogue_rows_from_evidence(fb: FactBook, pages: list[dict], lang: str | None, max_pages: int = 3,
+                                 max_facts: int = 3) -> int:
+    """Open questions (dev FS-X05 type): when a top evidence page is about one to three specific items (e.g. a
+    catalogue product page for IF/IG-C-82×40), add each item's catalogue row (Art.-Nr., VPE, page) as a registry fact,
+    so the answer can state them and the catalogue page is a citation candidate. Returns the number of facts added."""
+    from .auditor import _catalogue_pu
+    from .verify import CODE_RE
+    added = 0
+    have = " ".join(f["text"] for f in fb.items)
+    for p in pages[:max_pages]:
+        if p.get("doc_type") not in ("catalogue", "product_sheet"):
+            continue  # FR Infos / manuals mention items in passing
+        items = list(dict.fromkeys(m.group(0) for m in CODE_RE.finditer(p.get("plain") or p.get("text") or "")
+                                   if "×" in m.group(0) or "x" in m.group(0)))
+        rows = [c for it in items for c in T.catalogue_numbers(it.replace("x", "×"))]
+        if not rows or len({r["item"] for r in rows}) > 3:
+            continue  # a selection table with many items: not about one product
+        want = (lang or "").upper()
+        for item in dict.fromkeys(r["item"] for r in rows):
+            if item in have or added >= max_facts:
+                continue
+            cands = [r for r in rows if r["item"] == item]
+            r = next((c for c in cands if c["lang"] == want), None) or next((c for c in cands if c["lang"] == "DE"), cands[0])
+            pu = _catalogue_pu(r["row_text"], r["number"], (r["lang"] or "").lower())
+            fb.add(f"In the catalogue {r['catalogue']} (p. {r['src_page']}) {item} is listed under article no. (Art.-Nr.) "
+                   f"{r['number']}" + (f", packing unit (VPE) {pu} pieces" if pu else "") + ".",
+                   {"doc_id": r["src_doc"], "page": r["src_page"], "quote": r["row_text"]})
+            have += " " + item
+            added += 1
+    return added

@@ -253,7 +253,10 @@ CATALOGUE_Q = re.compile(
 
 
 def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_queries: list[str] | None = None,
-           k: int = 8, prefer_types: dict[str, float] | None = None, rerank_top: int = 24) -> dict:
+           k: int = 8, prefer_types: dict[str, float] | None = None, rerank_top: int = 24,
+           open_question: bool = False) -> dict:
+    """open_question: catalogue-friendly mode (catalogue prior on 'what is / which ... for' questions, up to 3
+    catalogue pages). Off for registry intents and comparisons: there it changed good evidence (dev X02/X03/X09)."""
     t0 = time.perf_counter()
     codes = codes or []
     lists = [bm25(query, codes)]
@@ -283,7 +286,7 @@ def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_q
         mx = max(fused.values()) if fused else 1.0
         scores = {i: fused[i] / mx for i in cand_ids}
 
-    if prefer_types is None and CATALOGUE_Q.search(" ".join([query] + list(extra_queries or []))):
+    if open_question and prefer_types is None and CATALOGUE_Q.search(" ".join([query] + list(extra_queries or []))):
         prefer_types = {"catalogue": 1.0 / 0.9}
     code_keys = {alnum_key(c) for c in codes}
     final = []
@@ -318,7 +321,7 @@ def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_q
         r = recs[rid]
         if (r["doc_id"], r["page"]) in seen_page:
             continue
-        if per_doc.get(r["doc_title"], 0) >= (3 if r["doc_type"] == "catalogue" else 2):
+        if per_doc.get(r["doc_title"], 0) >= (3 if open_question and r["doc_type"] == "catalogue" else 2):
             continue
         cl = r.get("near_dup_cluster")
         if cl is not None and r["doc_type"] in ("warranty", "fm_coc") and cl in seen_cluster:

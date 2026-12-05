@@ -252,12 +252,14 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
         extra_q = _translations(question, lang) if ro.intent not in DETERMINISTIC else []
         # registry intents already have their answer; supporting pages need a much smaller rerank pool (latency)
         sr = S.search(question, lang, codes=ro.ent["codes"], k=k, extra_queries=extra_q,
-                      rerank_top=10 if k == 3 else 24)
+                      rerank_top=10 if k == 3 else 24, open_question=ro.intent == "open_question")
         have = {(p["doc_id"], p["page"]) for p in pages}
         extra = [p for p in sr["items"] if (p["doc_id"], p["page"]) not in have]
         for n, p in enumerate(extra, start=len(pages) + 1):
             p["id"] = f"e{n}"
         pages, top_score = pages + extra, sr["top_score"]
+        if ro.intent == "open_question":
+            F.catalogue_rows_from_evidence(fb, pages, lang)
     T["t_retrieve"] = time.perf_counter() - t2
 
     model = _pick_model(ro.intent, bool(fb.items))

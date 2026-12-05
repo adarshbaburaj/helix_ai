@@ -1,15 +1,15 @@
 {
-  "run": "20261205_013607_dev",
+  "run": "20261205_020318_dev",
   "split": "dev",
   "summary": {
     "n": 20,
     "outcome_accuracy": {
-      "k": 17,
+      "k": 18,
       "n": 20,
-      "rate": 0.85,
+      "rate": 0.9,
       "ci95": [
-        0.64,
-        0.95
+        0.7,
+        0.97
       ]
     },
     "correct_2": {
@@ -21,9 +21,9 @@
         0.89
       ]
     },
-    "correctness_mean": 1.65,
-    "must_have_recall": 0.91,
-    "must_not_violations": 1,
+    "correctness_mean": 1.7,
+    "must_have_recall": 0.93,
+    "must_not_violations": 0,
     "src_doc_accuracy": {
       "k": 7,
       "n": 7,
@@ -43,6 +43,15 @@
       ]
     },
     "src_doc_accuracy_ext": {
+      "k": 13,
+      "n": 17,
+      "rate": 0.7647058823529411,
+      "ci95": [
+        0.53,
+        0.9
+      ]
+    },
+    "src_page_accuracy_ext": {
       "k": 11,
       "n": 17,
       "rate": 0.6470588235294118,
@@ -51,30 +60,21 @@
         0.83
       ]
     },
-    "src_page_accuracy_ext": {
-      "k": 10,
-      "n": 17,
-      "rate": 0.5882352941176471,
-      "ci95": [
-        0.36,
-        0.78
-      ]
-    },
-    "latency_p50_s": 3.3,
-    "latency_p95_s": 7.69,
-    "verifier_claims_dropped": 6,
-    "verifier_repairs": 2,
+    "latency_p50_s": 3.6,
+    "latency_p95_s": 21.62,
+    "verifier_claims_dropped": 8,
+    "verifier_repairs": 1,
     "no_llm_share": 0.4,
     "llm_timeouts_70b": 0
   },
-  "tag": "",
+  "tag": "recall v2: catalogue prior/cap only for open questions + catalogue-row facts",
   "rows": [
     {
       "id": "FS-003",
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 0.207,
+      "t_total": 0.344,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "lookup",
@@ -107,7 +107,7 @@
       "lang": "EN",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 3.299,
+      "t_total": 3.604,
       "claims_dropped": 2,
       "repairs": 0,
       "route": "compare",
@@ -140,7 +140,7 @@
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 0.226,
+      "t_total": 0.36,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "predrill",
@@ -173,7 +173,7 @@
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 4.195,
+      "t_total": 4.498,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "install",
@@ -206,7 +206,7 @@
       "lang": "DE",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.008,
+      "t_total": 0.007,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "policy:price",
@@ -261,7 +261,7 @@
       "lang": "DE",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.003,
+      "t_total": 0.002,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "policy:design",
@@ -283,7 +283,7 @@
       "lang": "EN",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.008,
+      "t_total": 0.006,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "out_of_scope",
@@ -316,7 +316,7 @@
       "lang": "IT",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.014,
+      "t_total": 0.012,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "not_intended",
@@ -375,8 +375,8 @@
       "lang": "EN",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.693,
-      "claims_dropped": 0,
+      "t_total": 7.603,
+      "claims_dropped": 2,
       "repairs": 0,
       "route": "open_question",
       "model": "apertus-v1-5-70b",
@@ -384,7 +384,7 @@
       "timeout": false,
       "src_applicable": false,
       "src_ext_applicable": true,
-      "src_doc_hit_ext": false,
+      "src_doc_hit_ext": true,
       "src_page_hit_ext": false,
       "gold_sources": [
         {
@@ -401,7 +401,7 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 0,
-      "notes": "The bot answer incorrectly identifies the fastener as TIA-T25-6,3 carbon steel (which is not listed in the golden answer) and incorrectly states the stress plate has an 80 mm diameter and 16.0 mm hole diameter (the golden answer does not mention these dimensions). Additionally, the bot answer does not address the user's question about build-up thickness (CL) and instead asks a different question about concrete grade, which is not what was asked.",
+      "notes": "The bot answer incorrectly identifies the fastener as TI-T25-6,3 and omits the sleeve FI-R-20n and stress plate FI-P-16,0-TPO combination specified in the golden answer. Additionally, it fails to answer the user's question about build-up thickness and instead asks a new question.",
       "outcome_ok": false,
       "correct2": false
     },
@@ -410,9 +410,9 @@
       "lang": "EN",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 5.705,
+      "t_total": 21.624,
       "claims_dropped": 0,
-      "repairs": 1,
+      "repairs": 0,
       "route": "compare",
       "model": "apertus-v1-5-70b",
       "no_llm": false,
@@ -432,7 +432,7 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "The bot answer correctly identifies the key difference between isofast (full metallic system with stress plates and threaded fasteners) and isotak (sleeve system with sleeves and sleeve–plate combinations). It provides accurate product details and references the correct source document. No forbidden statements are made, and no must-have facts are missing.",
+      "notes": "The bot answer correctly identifies the key difference: isofast is a fully metallic system with stress plates, while isotak is a sleeve system often used with stress plates for high build-ups and tapered insulation. It also provides specific product examples and cites the correct source, matching the golden answer in meaning and action.",
       "outcome_ok": true,
       "correct2": true
     },
@@ -441,7 +441,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 6.731,
+      "t_total": 6.436,
       "claims_dropped": 1,
       "repairs": 0,
       "route": "compare",
@@ -472,7 +472,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.436,
+      "t_total": 7.095,
       "claims_dropped": 0,
       "repairs": 1,
       "route": "open_question",
@@ -492,9 +492,9 @@
       "outcome_match_llm": false,
       "must_have_hit": 0,
       "must_have_total": 0,
-      "must_not_violated": true,
-      "correctness": 0,
-      "notes": "The bot invents a non-existent test (EN-16002 wind-uplift tests on PP/PA sleeves) and misrepresents the scope of FR_Info 2022_003, which does not mention EN-16002 or wind-uplift testing. The golden answer correctly states that only the influence of open flame on the isotak system is addressed, not wind-uplift performance. Additionally, the bot's confidence is incorrectly labeled as 'Niedrig' while the golden answer is 'Hoch'.",
+      "must_not_violated": false,
+      "correctness": 1,
+      "notes": "The bot answer correctly states that isotak Tüllen do not suffer damage from open-flame welding of bitumen membranes and references FR_Info 2022_003. However, it incorrectly introduces the isover brand and R45-Tülle, which are not mentioned in the golden answer, and adds an incorrect temperature requirement (+5°C), which is not part of the golden answer. The bot also changes the expected action by asking a follow-up question instead of concluding the answer.",
       "outcome_ok": false,
       "correct2": false
     },
@@ -503,8 +503,8 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.408,
-      "claims_dropped": 2,
+      "t_total": 4.804,
+      "claims_dropped": 1,
       "repairs": 0,
       "route": "open_question",
       "model": "apertus-v1-5-70b",
@@ -520,21 +520,21 @@
           "page": 203
         }
       ],
-      "outcome_match_llm": false,
-      "must_have_hit": 3,
-      "must_have_total": 3,
+      "outcome_match_llm": true,
+      "must_have_hit": 4,
+      "must_have_total": 4,
       "must_not_violated": false,
-      "correctness": 1,
-      "notes": "Bot answer correctly identifies the product and its purpose but incorrectly cites page 124 instead of page 203 and adds unsupported claims about EAD and FM-Zulassung not present in the golden answer.",
-      "outcome_ok": false,
-      "correct2": false
+      "correctness": 2,
+      "notes": "Bot answer correctly identifies the required fastener type, its purpose, article number, and packaging quantity. It also correctly cites the source catalog pages. No forbidden statements are made.",
+      "outcome_ok": true,
+      "correct2": true
     },
     {
       "id": "FS-X06",
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 0.005,
+      "t_total": 0.01,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "lookup_matno",
@@ -543,8 +543,8 @@
       "timeout": false,
       "src_applicable": false,
       "src_ext_applicable": true,
-      "src_doc_hit_ext": false,
-      "src_page_hit_ext": false,
+      "src_doc_hit_ext": true,
+      "src_page_hit_ext": true,
       "gold_sources": [
         {
           "title": "Flachdach-Katalog 2025",
@@ -556,7 +556,7 @@
       "must_have_total": 4,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly identifies the product name, type, length, and packaging quantity, matching the golden answer exactly. No forbidden statements are present. Action taken is answering the question, same as golden answer.",
+      "notes": "Bot answer correctly identifies the product name, dimensions, packaging quantity, and source reference, matching the golden answer in meaning and key facts. No forbidden statements are present.",
       "outcome_ok": true,
       "correct2": true
     },
@@ -600,7 +600,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "no_answer",
-      "t_total": 7.226,
+      "t_total": 4.704,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "open_question",
@@ -622,7 +622,7 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "The bot answer correctly states that no painted/colored finish is documented in the provided documents and accurately references the corrosion protection coating (Durocoat®) without inventing any values. It also correctly declines to answer about paint while offering to provide information on other surface treatments, matching the golden answer's action.",
+      "notes": "The bot answer correctly states that no painted/colored finish is documented in the available documents, aligns with the golden answer's core message, and avoids forbidden content. It also follows the same action type (declining the availability of painted fasteners while offering further assistance).",
       "outcome_ok": true,
       "correct2": true
     },
@@ -631,7 +631,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 6.201,
+      "t_total": 4.082,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "select",
@@ -653,21 +653,21 @@
         }
       ],
       "outcome_match_llm": true,
-      "must_have_hit": 3,
-      "must_have_total": 3,
+      "must_have_hit": 4,
+      "must_have_total": 4,
       "must_not_violated": false,
-      "correctness": 2,
-      "notes": "Bot answer correctly specifies the required TIA type, tiller lengths, and clamping range, matching the golden answer. It also provides valid product numbers and sources, maintaining high correctness.",
+      "correctness": 1,
+      "notes": "Bot answer correctly identifies the fastener type, sleeve options, sleeve length, and clamp range, but invents an incorrect article number (1814916) and pack size (500 Stück), which are not in the golden answer and violate correctness rules.",
       "outcome_ok": true,
-      "correct2": true
+      "correct2": false
     },
     {
       "id": "FS-X10",
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 6.262,
-      "claims_dropped": 1,
+      "t_total": 4.507,
+      "claims_dropped": 2,
       "repairs": 0,
       "route": "open_question",
       "model": "apertus-v1-5-70b",
@@ -684,11 +684,11 @@
         }
       ],
       "outcome_match_llm": true,
-      "must_have_hit": 2,
-      "must_have_total": 4,
+      "must_have_hit": 4,
+      "must_have_total": 5,
       "must_not_violated": false,
       "correctness": 1,
-      "notes": "Bot answer correctly identifies the product as a set of 10 magnets for isoweld® induction welding, its placement after welding, and its function of applying pressure and cooling load distributors. However, it omits the mention of removable handle extensions and the exact article number and source reference from the golden answer, leading to a correctness score of 1.",
+      "notes": "Bot answer correctly describes the product, usage, and features but omits the exact article number and source reference from the golden answer, leading to a correctness score of 1.",
       "outcome_ok": true,
       "correct2": false
     }

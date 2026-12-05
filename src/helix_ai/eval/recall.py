@@ -29,7 +29,8 @@ def evidence_list(question: str, lang: str | None, translations: bool = True, k:
     refs = [(f["doc_id"], f["page"]) for f in fb.items if f.get("doc_id") and f.get("page")]
     pages = S.page_evidence(list(dict.fromkeys(refs))[:3], ro.lang) if refs else []
     extra_q = P._translations(question, ro.lang) if translations else []
-    sr = S.search(question, ro.lang, codes=ro.ent["codes"], k=k, extra_queries=extra_q, rerank_top=max(24, k * 2))
+    sr = S.search(question, ro.lang, codes=ro.ent["codes"], k=k, extra_queries=extra_q, rerank_top=max(24, k * 2),
+                  open_question=ro.intent == "open_question")
     have = {(p["doc_id"], p["page"]) for p in pages}
     pages += [p for p in sr["items"] if (p["doc_id"], p["page"]) not in have]
     return pages[:k], {"intent": ro.intent, "translations": extra_q}

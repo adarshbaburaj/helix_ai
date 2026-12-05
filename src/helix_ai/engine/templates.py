@@ -312,6 +312,17 @@ def _lookup_matno(ro, fb, lang, question):
                           "en": f"Number {mn} is the {L['matno']} of {v['item']} ({_desc(v, lang)}).",
                           "fr": f"Le numéro {mn} est le {L['matno']} de la {v['item']} ({_desc(v, lang)}).",
                           "it": f"Il numero {mn} è il {L['matno']} della {v['item']} ({_desc(v, lang)})."}[lang])
+                ids += [f["id"]] if f else []
+                cf = _fact(fb, lambda t: t.startswith("The catalogue") and v["item"] in t and mn in t)
+                if cf:
+                    cat = cf["text"].split("The catalogue ", 1)[1].split(" (p. ", 1)
+                    name, pg = cat[0], cat[1].split(")", 1)[0]
+                    s.append({"de": f"Im {name} ({L['p']} {pg}) ist sie unter derselben Nummer aufgeführt.",
+                              "en": f"The {name} ({L['p']} {pg}) lists it under the same number.",
+                              "fr": f"Le {name} ({L['p']} {pg}) la répertorie sous le même numéro.",
+                              "it": f"Il {name} ({L['p']} {pg}) la riporta con lo stesso numero."}[lang])
+                    ids.append(cf["id"])
+                continue
             elif v["item"] in sheet_items:
                 continue
             else:

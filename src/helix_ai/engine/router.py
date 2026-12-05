@@ -18,8 +18,24 @@ EAN = R(r"\b(ean|gtin|barcode|bar code|strichcode|code[- ]barres?|codice a barre
 DESIGN = R(r"(windsog\w*|wind ?suction|wind ?load\w*|windlast\w*|bemessung\w*|wind uplift|charge(s)? de vent|carico (del )?vento|"
            r"befestigerzahl|anzahl (der )?befestiger|befestiger pro (m2|m²|quadrat)|fasteners per (m2|m²|square)|"
            r"nombre de fixations|numero di fissaggi|statisch\w* (nachweis|berechnung)|load calculation|lastannahme)")
-COMMERCIAL = R(r"(lieferzeit|liefertermin|lieferbar|delivery time|lead time|in stock|lagerbestand|auf lager|délai de livraison|"
-               r"disponibilit|tempi di consegna|verfügbarkeit|availability)")
+# stock / delivery refusal only for quantities, dates, lead time, "ab Lager", "in stock" (STOCK); the soft words
+# (lieferbar / disponible / disponibile / available) are a range question when lengths are asked:
+# "In welchen Längen ist die BS-6,1 lieferbar?" lists the lengths (DBQ-057/061 were refused)
+STOCK = R(r"(lieferzeit|liefertermin|lieferfrist|delivery time|delivery date|lead time|in stock|on stock|lagerbestand|auf lager|"
+          r"ab lager|vorrätig|lagernd|délai de livraison|délai|en stock|tempi di consegna|in magazzino|a magazzino|"
+          r"\bwann\b|\bwhen\b|\bquand\b|\bquando\b|bis (morgen|montag|dienstag|mittwoch|donnerstag|freitag)|tomorrow|demain|domani|"
+          r"\b\d+\s*(stück|stk|pcs|pieces|pièces|pezzi|kartons?|boxes|packungen)\b)")
+AVAIL = R(r"(lieferbar|disponibilit\w*|disponible|disponibile|verfügbar\w*|availab\w*)")
+LENGTHS_ASKED = R(r"(längen|lengths|longueurs|lunghezze|welche[nr]? länge|which length|quelle longueur|quale lunghezza|"
+                  r"wie lang|how long|ausführungen|versions)")
+
+
+def is_commercial(question: str) -> bool:
+    if STOCK.search(question):
+        return True
+    return bool(AVAIL.search(question)) and not LENGTHS_ASKED.search(question)
+
+
 SUPPLY_OBJ = R(r"(insulation\s*boards?|dämmplatt\w*|dämmstoff\w*|wärmedämmung|isolant\w*|pannell\w*\s*isolant\w*|"
                r"abdichtungsbahn\w*|dachbahn\w*|membranes?\b|bitumenbahn\w*|dampfbremse\w*|vapou?r (barrier|control))")
 SUPPLY_VERB = R(r"(supply|supplies|sell|sells|liefer\w*|verkauf\w*|anbiet\w*|im sortiment|fourni\w*|vend\w*|fornisc\w*|offer|provide|also)")
@@ -32,7 +48,7 @@ MATNO_Q = R(r"(material\s*-?\s*n|mat\.?\s*-?\s*n|artikel\s*-?\s*n|art\.?\s*-?\s*
             r"\bcodice\b|numero (di |del )?(articolo|materiale|prodotto|ordine)|n\. ?(di )?materiale|"
             r"item number|part number|bestellnummer|sachnummer|bezeichnung|katalog\w*\s*-?\s*n|catalog\w* n|"
             r"n° (de |du )?catalogue|numéro (de |du )?catalogue|codice (di |del )?catalogo|numero (di |del )?catalogo)")
-LENGTH_Q = R(r"(länge|lange?\b|length|longueur|lunghezza|wie lang|how long|longest|längste|kürzeste|shortest|range|sortiment|ausführung)")
+LENGTH_Q = R(r"(länge|lange?\b|length|longueur|lunghezz\w*|wie lang|how long|longest|längste|kürzeste|shortest|range|sortiment|ausführung)")
 INSTALL = R(r"(drehzahl|rpm|u/min|umdrehung|speed|vitesse|tours|velocità|giri|gerät|schrauber|screwdriver|\btool\b|werkzeug|outil|"
             r"visseuse|avvitatore|setzen|montage|montier|einbau|posa|install\w*|schlagschrauber|impact|vorbohr\w*|pre-?drill\w*|"
             r"bohrer|drill)")
@@ -83,7 +99,7 @@ def route(question: str, lang: str | None = None) -> Route:
         return r("policy:price", "price")
     if DESIGN.search(question):
         return r("policy:design", "design")
-    if COMMERCIAL.search(question):
+    if is_commercial(question):
         return r("policy:commercial", "commercial")
     if SUPPLY_OBJ.search(question) and SUPPLY_VERB.search(question) and not has_id and not FASTENER_N.search(question) \
             and not ent["substrate"]:

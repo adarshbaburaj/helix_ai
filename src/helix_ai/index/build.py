@@ -56,7 +56,11 @@ def dense_text(r: dict) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-dense", action="store_true")
+    ap.add_argument("--sections-only", action="store_true", help="rebuild only the catalogue section records")
     a = ap.parse_args()
+    if a.sections_only:
+        build_sections(dense=not a.no_dense)
+        return
     recs = [json.loads(l) for l in (settings.parsed_dir / "pages.jsonl").open()]
     recs = [r for r in recs if not r.get("skip") and r.get("text", "").strip()]
     settings.index_dir.mkdir(parents=True, exist_ok=True)
@@ -82,13 +86,52 @@ def main() -> None:
     con.commit()
     con.close()
     print(f"FTS5: {len(recs)} pages → {db_path}")
-    if a.no_dense:
+    if not a.no_dense:
+        t0 = time.time()
+        emb = embed_texts([dense_text(r) for r in recs])
+        np.save(settings.index_dir / "dense.npy", emb)
+        (settings.index_dir / "dense_rids.json").write_text(json.dumps([r["rid"] for r in recs]))
+        print(f"dense: {emb.shape} in {time.time() - t0:.0f}s")
+    build_sections(dense=not a.no_dense)
+
+
+SEC = "#s"  # section record id: <page rid>#s<n>
+
+
+def build_sections(dense: bool = True) -> None:
+    """Catalogue section records (index/sections.py): rows in `sections`, in pages_fts and appended to dense.npy.
+    Idempotent: old section rows / vectors are replaced."""
+    from .sections import catalogue_sections
+    con = sqlite3.connect(settings.index_dir / "pages.sqlite")
+    con.row_factory = sqlite3.Row
+    con.executescript("""CREATE TABLE IF NOT EXISTS sections (rid TEXT PRIMARY KEY, page_rid TEXT, doc_id TEXT, page INT,
+                         title TEXT, text TEXT); DELETE FROM sections;""")
+    con.execute("DELETE FROM pages_fts WHERE rid LIKE ?", (f"%{SEC}%",))
+    rows = []
+    for r in con.execute("SELECT * FROM pages WHERE doc_type = 'catalogue'").fetchall():
+        rec = dict(r)
+        rec["product_codes"] = json.loads(rec["product_codes"] or "[]")
+        for n, s in enumerate(catalogue_sections(rec), start=1):
+            rows.append((f"{rec['rid']}{SEC}{n}", rec["rid"], rec["doc_id"], rec["page"], s["title"], s["text"],
+                         rec["doc_title"], page_codes_text({**rec, "text": s["text"]})))
+    for rid, prid, did, pg, title, text, dt, codes in rows:
+        con.execute("INSERT INTO sections VALUES (?,?,?,?,?,?)", (rid, prid, did, pg, title, text))
+        con.execute("INSERT INTO pages_fts VALUES (?,?,?,?)", (rid, norm_text(dt + " " + title), norm_text(text), codes))
+    con.commit()
+    con.close()
+    print(f"sections: {len(rows)} catalogue section records")
+    if not dense:
         return
+    ip = settings.index_dir
+    emb = np.load(ip / "dense.npy")
+    rids = json.loads((ip / "dense_rids.json").read_text())
+    keep = [i for i, r in enumerate(rids) if SEC not in r]
     t0 = time.time()
-    emb = embed_texts([dense_text(r) for r in recs])
-    np.save(settings.index_dir / "dense.npy", emb)
-    (settings.index_dir / "dense_rids.json").write_text(json.dumps([r["rid"] for r in recs]))
-    print(f"dense: {emb.shape} in {time.time() - t0:.0f}s")
+    sec = embed_texts([f"{dt} | {title} | p.{pg}\n" + re.sub(r"\s+", " ", text)[:2000]
+                       for _, _, _, pg, title, text, dt, _ in rows])
+    np.save(ip / "dense.npy", np.concatenate([emb[keep], sec.astype(emb.dtype)]))
+    (ip / "dense_rids.json").write_text(json.dumps([rids[i] for i in keep] + [r[0] for r in rows]))
+    print(f"dense sections: {sec.shape} in {time.time() - t0:.0f}s")
 
 
 if __name__ == "__main__":

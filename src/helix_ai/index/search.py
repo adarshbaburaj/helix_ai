@@ -156,11 +156,31 @@ def _rrf(lists: list[list[tuple[str, float]]], k: int = 60) -> dict[str, float]:
     return out
 
 
+SEC = "#s"  # catalogue section record ids (index/build.py build_sections)
+
+
 def fetch(rids: list[str]) -> dict[str, dict]:
+    """Page records by rid. A section rid returns its page record plus the section's title and text (_sec_*)."""
     if not rids:
         return {}
-    qm = ",".join("?" * len(rids))
-    return {r["rid"]: dict(r) for r in db().execute(f"SELECT * FROM pages WHERE rid IN ({qm})", rids).fetchall()}
+    page_ids = [r for r in rids if SEC not in r]
+    sec_ids = [r for r in rids if SEC in r]
+    secs: dict[str, dict] = {}
+    if sec_ids:
+        try:
+            qm = ",".join("?" * len(sec_ids))
+            secs = {r["rid"]: dict(r) for r in db().execute(f"SELECT * FROM sections WHERE rid IN ({qm})", sec_ids)}
+        except sqlite3.OperationalError:
+            secs = {}
+    want = list(dict.fromkeys(page_ids + [s["page_rid"] for s in secs.values()]))
+    qm = ",".join("?" * len(want))
+    pages = {r["rid"]: dict(r) for r in db().execute(f"SELECT * FROM pages WHERE rid IN ({qm})", want).fetchall()} \
+        if want else {}
+    out = {r: pages[r] for r in page_ids if r in pages}
+    for rid, sec in secs.items():
+        if sec["page_rid"] in pages:
+            out[rid] = {**pages[sec["page_rid"]], "_sec_title": sec["title"], "_sec_text": sec["text"]}
+    return out
 
 
 def get_page(doc_id: str, page: int) -> dict | None:
@@ -247,7 +267,8 @@ def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_q
     scores: dict[str, float] = {}
     if rr is not None and recs:
         ids = [i for i in cand_ids if i in recs]
-        pairs = [(query, f"{recs[i]['doc_title']} p.{recs[i]['page']}\n{recs[i]['text'][:1800]}") for i in ids]
+        pairs = [(query, f"{recs[i]['doc_title']} p.{recs[i]['page']}\n{(recs[i].get('_sec_text') or recs[i]['text'])[:1800]}")
+                 for i in ids]
         with _lock:
             raw = rr.predict(pairs, batch_size=16, show_progress_bar=False)
         for i, s in zip(ids, raw):
@@ -283,10 +304,13 @@ def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_q
     final.sort(reverse=True)
 
     # collapse: max 2 pages per document, one language per DoP / near-duplicate cluster
-    out, per_doc, seen_cluster = [], {}, set()
+    # catalogues are long multi-system documents: up to 3 pages; a page found via several section records counts once
+    out, per_doc, seen_cluster, seen_page = [], {}, set(), set()
     for sc, rid in final:
         r = recs[rid]
-        if per_doc.get(r["doc_title"], 0) >= 2:
+        if (r["doc_id"], r["page"]) in seen_page:
+            continue
+        if per_doc.get(r["doc_title"], 0) >= (3 if r["doc_type"] == "catalogue" else 2):
             continue
         cl = r.get("near_dup_cluster")
         if cl is not None and r["doc_type"] in ("warranty", "fm_coc") and cl in seen_cluster:
@@ -294,6 +318,7 @@ def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_q
         if cl is not None:
             seen_cluster.add(cl)
         per_doc[r["doc_title"]] = per_doc.get(r["doc_title"], 0) + 1
+        seen_page.add((r["doc_id"], r["page"]))
         out.append((sc, r))
         if len(out) >= k:
             break

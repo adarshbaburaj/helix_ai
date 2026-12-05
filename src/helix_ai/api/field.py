@@ -97,7 +97,7 @@ async def capture(image: UploadFile | None = File(None), label_text: str | None 
 @router.post("/turn")
 async def turn(text: str | None = Form(None), lang: str | None = Form(None), audio: UploadFile | None = File(None),
                image: UploadFile | None = File(None), label_text: str | None = Form(None), source: str = Form("phone"),
-               capture_id: int | None = Form(None), speak: bool = Form(True)) -> dict:
+               capture_id: int | None = Form(None), speak: bool = Form(True), user: str = Form("anonymous")) -> dict:
     loop = asyncio.get_running_loop()
     t0 = time.perf_counter()
     cap = None
@@ -107,7 +107,7 @@ async def turn(text: str | None = Form(None), lang: str | None = Form(None), aud
     au = await audio.read() if audio is not None else None
     try:
         out = await loop.run_in_executor(None, lambda: FC.turn(text or "", lang, au, (audio.filename if audio else "a.webm"),
-                                                              capture_id, cap, speak))
+                                                              capture_id, cap, speak, (user or "anonymous")[:60]))
     except ValueError as e:
         raise HTTPException(400, str(e))
     out["result"] = _public(out["result"])
@@ -115,6 +115,33 @@ async def turn(text: str | None = Form(None), lang: str | None = Form(None), aud
     out["timings"]["t_request_s"] = round(time.perf_counter() - t0, 3)
     await _hub().broadcast({"type": "field", "ts": time.time(), "source": source, **out})
     return out
+
+
+class MemoryFeedbackIn(BaseModel):
+    verdict: str  # helpful | unclear | wrong
+    by: str | None = None
+    note: str | None = None
+
+
+@router.get("/memory")
+def memory_summary() -> dict:
+    from ..field import answer_memory as AM
+    return AM.summary()
+
+
+@router.get("/memory/graph")
+def memory_graph() -> dict:
+    from ..field import answer_memory as AM
+    return AM.graph()
+
+
+@router.post("/memory/{qa_id}/feedback")
+def memory_feedback(qa_id: int, body: MemoryFeedbackIn) -> dict:
+    from ..field import answer_memory as AM
+    try:
+        return AM.feedback(qa_id, body.verdict, body.by or "", body.note or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @router.get("/voice/{tid}")

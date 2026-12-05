@@ -4,6 +4,7 @@ import SourceViewer, { SourceRef } from "./SourceViewer";
 import VizPanel from "./Viz";
 import { BuildupExplorer, InstallCard, PhotoLabel } from "./ChatVisuals";
 import { SpeakingEq, useRecorder, VoiceOrb, Waveform } from "./Voice";
+import { TopBar, userName } from "./Shell";
 
 type Msg = {
   id: number;
@@ -34,6 +35,7 @@ const EXAMPLES = [
 const pathBadge = (r?: AskResult) => {
   if (!r) return null;
   const m = r.route?.model || "";
+  if ((r as any).memory?.id) return { t: "team memory", c: "bg-emerald-400/20 text-emerald-200" };
   if (r.verify?.deferred) return { t: "deferred", c: "bg-red-400/20 text-red-200" };
   if (m === "template") return { t: "registry template", c: "bg-emerald-400/20 text-emerald-200" };
   if (m.includes("70b")) return { t: "Apertus 70B", c: "bg-violet-400/20 text-violet-200" };
@@ -146,6 +148,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
       if (img) fd.append("image", img);
       if (lang) fd.append("lang", lang);
       fd.append("source", "dashboard");
+      fd.append("user", userName() || "anonymous");
       const r = await fetch("/api/field/turn", { method: "POST", body: fd });
       if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
       const j = await r.json();
@@ -179,34 +182,19 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
 
   return (
     <div className="chat-bg h-screen w-full overflow-hidden text-white flex flex-col">
-      {/* top bar */}
-      <div className="flex items-center justify-between px-6 pt-5 pb-3">
-        <div className="flex items-center gap-3">
-          <button onClick={() => setMsgs([])} className="w-12 h-12 rounded-full bg-white text-zinc-900 flex items-center justify-center shadow-lg" title="new conversation">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
-            </svg>
-          </button>
-          <div className="font-semibold tracking-tight text-lg">
-            helix<span className="text-amber-300">.</span>
-          </div>
-        </div>
-        <div className="glass rounded-full p-1 flex gap-1">
-          {nav.map((t) => (
-            <button key={t} onClick={() => onNav(t)} className={`px-4 py-1.5 rounded-full text-sm ${t === "Chat" ? "bg-white text-zinc-900 font-semibold" : "text-white/75 hover:bg-white/10"}`}>
-              {t}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className={`glass rounded-full px-3 py-1.5 text-xs ${live ? "text-emerald-300" : "text-white/50"}`}>● {live ? "live" : "offline view"}</span>
+      <TopBar
+        nav={nav}
+        current="Chat"
+        onNav={onNav}
+        live={live}
+        extra={
           <select value={lang} onChange={(e) => setLang(e.target.value)} className="glass rounded-full px-3 py-1.5 text-xs text-white bg-transparent">
             <option value="">Auto language</option>
             <option value="en">English</option>
             <option value="de">Deutsch</option>
           </select>
-        </div>
-      </div>
+        }
+      />
 
       <div className="flex-1 grid grid-cols-[360px_1fr] gap-6 px-6 pb-6 min-h-0">
         {/* left: context cards */}
@@ -416,6 +404,7 @@ function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk 
       <div className="glass rounded-[26px] px-6 py-5">
         {m.turn?.zone_context && <div className="text-[11px] text-amber-200/90 mb-2">using {m.turn.zone?.name}: {m.turn.zone?.label}</div>}
         <div className="text-[17px] leading-relaxed whitespace-pre-line">{r.answer}</div>
+        <MemoryBadge mem={(r as any).memory} />
         {r.follow_up_question && (
           <button onClick={() => onAsk(r.follow_up_question!)} className="mt-3 text-sm text-amber-200 hover:text-amber-100">
             ↳ {r.follow_up_question}
@@ -457,6 +446,52 @@ function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk 
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function MemoryBadge({ mem }: { mem: any }) {
+  const [done, setDone] = useState<string | null>(null);
+  if (!mem) return null;
+  const id = mem.id ?? mem.stored;
+  const vote = async (verdict: string) => {
+    await fetch(`/api/field/memory/${id}/feedback`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ verdict, by: userName() || "anonymous" }) });
+    setDone(verdict);
+  };
+  const ago = mem.asked_at ? Math.max(1, Math.round((Date.now() / 1000 - mem.asked_at) / 60)) : null;
+  return (
+    <div className="mt-3 rounded-2xl bg-white/5 border border-white/10 px-3 py-2 text-xs">
+      {mem.id ? (
+        <div className="text-emerald-200">
+          ⚡ From team memory: first asked by <b>{mem.asked_by}</b>
+          {ago ? ` ${ago} min ago` : ""}, reused {mem.uses}×, similarity {mem.similarity}. No LLM call.
+          <div className="text-white/50 mt-0.5">original question: "{mem.original_question}"</div>
+          {mem.followups?.length > 0 && (
+            <div className="mt-1.5 text-amber-100/90">
+              Others then asked:
+              {mem.followups.map((f: any, i: number) => (
+                <div key={i} className="ml-2 text-white/70">
+                  ↳ {f.question} <span className="text-white/45">— {f.answer?.slice(0, 140)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="text-white/55">Saved to the team memory: the next person who asks this gets it instantly.</div>
+      )}
+      <div className="flex items-center gap-2 mt-2">
+        {done ? (
+          <span className="text-white/60">thanks: marked {done}</span>
+        ) : (
+          <>
+            <span className="text-white/45">Was this clear?</span>
+            <button onClick={() => vote("helpful")} className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20">👍 helpful</button>
+            <button onClick={() => vote("unclear")} className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20">🤔 unclear</button>
+            <button onClick={() => vote("wrong")} className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20">✗ wrong</button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

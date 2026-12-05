@@ -113,8 +113,11 @@ def zone_context(question: str, zone: dict, lang: str) -> str | None:
     return f"(Project context {zone['name']}: substrate {sub}, {zone['membrane']} membrane, build-up {mm} mm)"
 
 
+_LAST: dict[str, tuple[int, float]] = {}  # per person: (answer-memory id of their last answer, time) for follow-ups
+
+
 def turn(question: str = "", lang: str | None = None, audio: bytes | None = None, audio_name: str = "audio.webm",
-         capture_id: int | None = None, cap: dict | None = None, speak: bool = True) -> dict:
+         capture_id: int | None = None, cap: dict | None = None, speak: bool = True, user: str = "anonymous") -> dict:
     m = mem()
     T0 = time.perf_counter()
     timings: dict = {}
@@ -151,12 +154,42 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
     ctx = zone_context(q, z, lang)
     if ctx:
         q = f"{q} {ctx}"
+    from . import answer_memory as AM
     t = time.perf_counter()
+    hit = None
     if pv and pv.get("decision") == "confirm":
         res = pipeline.confirm_numbers(q, pv["misread"], lang)
     else:
-        res = pipeline.ask(q, lang)
+        try:  # team memory: the same verified question asked before (identical products / numbers, same language)
+            hit = AM.lookup(q, lang)
+        except Exception:  # noqa: BLE001  (memory must never block an answer)
+            hit = None
+        if hit:
+            res = {**hit["result"], "memory": {k: hit[k] for k in ("id", "similarity", "asked_by", "asked_at", "original_question",
+                                                                     "uses", "helpful", "unclear", "followups")},
+                   "timings": {"t_memory_s": hit["t_lookup_s"]}, "trace": {"route": hit["result"].get("route"), "facts": [],
+                                                                       "evidence": [], "model": "memory", "llm_calls": []}}
+        else:
+            with AM.track() as usage:
+                res = pipeline.ask(q, lang)
+            try:
+                mid = AM.store(q, lang, res, user, t_s=round(time.perf_counter() - t, 3), usage=usage)
+            except Exception:  # noqa: BLE001
+                mid = None
+            if mid:
+                res["memory"] = {"stored": mid}
     timings["t_engine_s"] = round(time.perf_counter() - t, 3)
+    if hit:
+        try:
+            AM.record_reuse(hit["id"], user, timings["t_engine_s"], hit["similarity"], question)
+        except Exception:  # noqa: BLE001
+            pass
+    mem_id = (res.get("memory") or {}).get("id") or (res.get("memory") or {}).get("stored")
+    prev = _LAST.get(user)
+    if prev and prev[0] != mem_id:
+        AM.attach_followup(prev[0], prev[1], question, res.get("answer") or "", user)
+    if mem_id:
+        _LAST[user] = (mem_id, time.time())
     timings["t_speech_end_to_answer_server_s"] = round(time.perf_counter() - T0, 3)
     confirmed = (cap or {}).get("confirmed") or []
     res["voice"] = spoken_line(res.get("answer") or "", lang)

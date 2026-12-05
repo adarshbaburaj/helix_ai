@@ -5,6 +5,7 @@ import VizPanel from "./components/Viz";
 import { AnswerCard, Auditor, Copilot, EvalTab, EvidenceRecord, Session, Trace } from "./components/Panels";
 import FieldCopilot from "./components/Field";
 import ChatHome from "./components/ChatHome";
+import { TopBar } from "./components/Shell";
 
 const TABS = ["Chat", "Ask", "Field copilot", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
 type Tab = (typeof TABS)[number];
@@ -19,7 +20,13 @@ const EXAMPLES = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(() => (location.hash === "#field" ? "Field copilot" : location.hash === "#ask" ? "Ask" : "Chat"));
+  const HASH: Record<string, Tab> = { "#field": "Field copilot", "#ask": "Ask", "#evaluation": "Evaluation", "#auditor": "Knowledge auditor", "#glasses": "Glasses session" };
+  const [tab, setTabRaw] = useState<Tab>(() => HASH[location.hash] ?? "Chat");
+  const setTab = (t: Tab) => {
+    setTabRaw(t);
+    const h = Object.keys(HASH).find((k) => HASH[k] === t);
+    history.replaceState(null, "", h ?? location.pathname + location.search);
+  };
   const [q, setQ] = useState("");
   const [lang, setLang] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,13 +139,13 @@ export default function App() {
   const NAV: Record<string, Tab> = { Chat: "Chat", Field: "Field copilot", Ask: "Ask", Evaluation: "Evaluation", Auditor: "Knowledge auditor", Glasses: "Glasses session" };
   if (tab === "Chat") return <ChatHome nav={Object.keys(NAV)} onNav={(t) => setTab(NAV[t])} live={live} />;
 
+  const current = Object.keys(NAV).find((k) => NAV[k] === tab) ?? "Ask";
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="bg-zinc-900 text-white px-5 py-3 flex flex-wrap items-center gap-3">
-        <div className="font-bold tracking-tight mr-2">
-          helix<span className="text-amber-400">.</span>
-          <span className="text-xs font-normal text-zinc-400 ml-2">SFS field engineer assistant · Apertus</span>
-        </div>
+    <div className="chat-bg min-h-screen flex flex-col">
+      <TopBar nav={Object.keys(NAV)} current={current} onNav={(t) => setTab(NAV[t])} live={live} />
+      <div className="mx-6 mb-6 rounded-[28px] bg-white/92 backdrop-blur-xl shadow-2xl overflow-hidden flex-1 flex flex-col" style={{ background: "rgba(250,250,250,.94)" }}>
+      {tab === "Ask" && (
+      <header className="px-5 py-3 flex flex-wrap items-center gap-3 border-b border-zinc-200">
         <form
           className="flex-1 flex gap-2 min-w-[320px]"
           onSubmit={(e) => {
@@ -150,7 +157,7 @@ export default function App() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Ask in DE / EN / FR / IT, e.g. Welche Drehzahl für BS-6,1 in Holz?"
-            className="flex-1 rounded px-3 py-2 text-zinc-900 bg-white"
+            className="flex-1 rounded px-3 py-2 text-zinc-900 bg-white border border-zinc-300"
           />
           <button disabled={busy} className="px-4 rounded bg-amber-500 text-zinc-900 font-semibold disabled:opacity-50">
             {busy ? "…" : "Ask"}
@@ -171,10 +178,10 @@ export default function App() {
             e.target.value = "";
           }}
         />
-        <button onClick={() => fileRef.current?.click()} className="px-3 py-2 rounded bg-zinc-700 hover:bg-zinc-600 text-sm" title="photo of a label or part">
+        <button onClick={() => fileRef.current?.click()} className="px-3 py-2 rounded bg-zinc-800 hover:bg-zinc-700 text-white text-sm" title="photo of a label or part">
           📷 Photo
         </button>
-        <button onClick={toggleMic} className={`px-3 py-2 rounded text-sm ${rec ? "bg-red-600" : "bg-zinc-700 hover:bg-zinc-600"}`}>
+        <button onClick={toggleMic} className={`px-3 py-2 rounded text-sm text-white ${rec ? "bg-red-600" : "bg-zinc-800 hover:bg-zinc-700"}`}>
           🎙 {rec ? "Stop" : "Mic"}
         </button>
         <select value={lang} onChange={(e) => setLang(e.target.value)} className="rounded px-2 py-2 text-zinc-900 text-sm bg-white">
@@ -187,21 +194,12 @@ export default function App() {
         <button
           onClick={async () => setOff((await setOffline(!offline)).offline)}
           title="Offline: no LLM calls. Templates, registry lookups, photo label check and safety checks keep working; other questions are deferred."
-          className={`px-3 py-2 rounded text-sm ${offline ? "bg-red-700" : "bg-zinc-700 hover:bg-zinc-600"}`}
+          className={`px-3 py-2 rounded text-sm text-white ${offline ? "bg-red-700" : "bg-zinc-800 hover:bg-zinc-700"}`}
         >
           {offline ? "○ offline" : "● LLM online"}
         </button>
-        <span className={`text-xs flex items-center gap-1 ${live ? "text-emerald-400" : "text-zinc-500"}`}>● {live ? "glasses live" : "glasses not connected"}</span>
       </header>
-
-      <nav className="bg-white border-b border-zinc-200 px-5 flex gap-1">
-        {TABS.map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm border-b-2 ${tab === t ? "border-amber-500 font-semibold" : "border-transparent text-zinc-500"}`}>
-            {t}
-            {t === "Glasses session" && feed.length > 0 ? ` (${feed.length})` : ""}
-          </button>
-        ))}
-      </nav>
+      )}
 
       <main className="flex-1 p-5">
         {err && <div className="mb-3 p-3 rounded bg-red-50 border border-red-200 text-sm text-red-800">{err}</div>}
@@ -256,6 +254,7 @@ export default function App() {
       <footer className="px-5 py-2 text-[11px] text-zinc-500">
         Answers are generated by Apertus from SFS documents and checked by code. Not a basis for engineering decisions: verify with SFS technical support.
       </footer>
+      </div>
     </div>
   );
 }

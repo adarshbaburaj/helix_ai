@@ -403,20 +403,32 @@ def write_reports(summary: dict) -> None:
 
 # ------------------------------------------------------------------ re-judge (no new answer calls)
 
-ROWS_V2 = ROWS.parent / "rows_judge_v2.jsonl"
+def rows_rejudged() -> "Path":
+    return ROWS.parent / f"rows_judge_{J.JUDGE_VERSION}.jsonl"  # one file per judge version (v2 file: keys v1_*)
 JUDGE_KEYS = ("correctness", "must_not_violated", "outcome_match_llm", "notes")
 
 
 def rejudge_one(r: dict, item: dict) -> dict | None:
     """Judge a stored ladder answer again with the current judge; the answer itself is not regenerated."""
-    jr = J.judge(item, {"answer": r["answer"], "text": r["answer"], "citations": r.get("citations") or []})
+    if J.JUDGE_VERSION == "v3" and r.get("judge_version") == "v2" and r.get("correctness") is not None:
+        # v3 = the v2 LLM prompt unchanged + the code-side language cap: reuse the stored v2 verdict, no LLM call
+        lc = J.language_cap(item, r["answer"])
+        corr = min(r["correctness"], 1) if lc["mismatch"] else r["correctness"]
+        jr = {"correctness": corr, "must_not_violated": r.get("must_not_violated"),
+              "outcome_match_llm": r.get("outcome_match_llm"),
+              "notes": (r.get("notes") or "") + (f" [language cap: question {lc['q_lang']}, answer {lc['a_lang']}]"
+                                                  if lc["mismatch"] and r["correctness"] > 1 else ""),
+              "judge_version": "v3", "support": r.get("support"), "language": lc}
+    else:
+        jr = J.judge(item, {"answer": r["answer"], "text": r["answer"], "citations": r.get("citations") or []})
     if jr.get("error"):
         print(f"FAILED rejudge {r['level']} {r['set']} {r['id']}: {jr['error']}"[:300], flush=True)
         return None
     out = dict(r)
-    out.update({f"v1_{k}": r.get(k) for k in JUDGE_KEYS + ("outcome_ok", "halluc")})
+    out.update({f"prev_{k}": r.get(k) for k in JUDGE_KEYS + ("outcome_ok", "halluc")})
+    out["prev_judge_version"] = r.get("judge_version") or ("v1" if r.get("correctness") is not None else None)
     out.update({k: jr.get(k) for k in JUDGE_KEYS})
-    out["judge_version"], out["support"] = jr.get("judge_version"), jr.get("support")
+    out["judge_version"], out["support"], out["language"] = jr.get("judge_version"), jr.get("support"), jr.get("language")
     exp = out["expected_outcome"]
     out["outcome_ok"] = (exp == out["bot_outcome"]) if exp else out.get("outcome_match_llm")
     out["halluc"] = bool(out["unsupported"]) or bool(out.get("must_not_violated")) or out["det_forbid"]
@@ -425,7 +437,8 @@ def rejudge_one(r: dict, item: dict) -> dict | None:
 
 def rejudge(levels: list[str], sets: list[str], workers: int) -> None:
     rows = [json.loads(l) for l in ROWS.open()]
-    done = {(r["level"], r["set"], r["id"]) for r in map(json.loads, ROWS_V2.open())} if ROWS_V2.exists() else set()
+    rv = rows_rejudged()
+    done = {(r["level"], r["set"], r["id"]) for r in map(json.loads, rv.open())} if rv.exists() else set()
     items = {s: {it.get("ID"): it for it in _items(s)} for s in sets}
     jobs = [r for r in rows if r["level"] in levels and r["set"] in sets and not r.get("error")
             and (r["level"], r["set"], r["id"]) not in done and r["id"] in items[r["set"]]]
@@ -437,7 +450,7 @@ def rejudge(levels: list[str], sets: list[str], workers: int) -> None:
             r = f.result()
             if r is None:
                 continue
-            with _lock, ROWS_V2.open("a") as fh:
+            with _lock, rv.open("a") as fh:
                 fh.write(json.dumps(r, ensure_ascii=False) + "\n")
             n += 1
             if n % 25 == 0 or n == len(jobs):
@@ -445,36 +458,41 @@ def rejudge(levels: list[str], sets: list[str], workers: int) -> None:
 
 
 def rejudge_report(levels: list[str], sets: list[str]) -> None:
-    rows = [json.loads(l) for l in ROWS_V2.open()] if ROWS_V2.exists() else []
+    rv = rows_rejudged()
+    rows = [json.loads(l) for l in rv.open()] if rv.exists() else []
+    new = J.JUDGE_VERSION
+    prevs = sorted({r.get("prev_judge_version") or "none" for r in rows})
 
     def pct(rs, key):
         rs = [r for r in rs if r.get(key) is not None]
         return round(sum(r[key] == 2 if key.endswith("correctness") else bool(r[key]) for r in rs) / len(rs), 3) if rs else None
-    out = {"judge_old": "v1", "judge_new": "v2", "sets": {},
-           "note": "Same stored answers, judged twice (v1 = ladder run, v2 = current judge). LLM cache reads on, writes off."}
-    L = ["# Ladder re-judged with judge v2 (same answers, no new answer calls)", "",
-         "`uv run python -m helix_ai.eval.levels --rejudge` · judge apertus-v1-5-70b · v1 = the ladder run's verdicts · "
-         "v2 = eval/judge.py JUDGE_VERSION v2 (docs/prompt_changelog.json)", ""]
+    out = {"judge_old": prevs, "judge_new": new, "sets": {},
+           "note": f"Same stored answers, judged twice (prev = the verdict stored with the row: {', '.join(prevs)}; new = "
+                   f"judge {new}). Rows answered without a judge have no prev verdict. LLM cache reads on, writes off."}
+    L = [f"# Ladder re-judged with judge {new} (same answers, no new answer calls)", "",
+         f"`uv run python -m helix_ai.eval.levels --rejudge` · judge apertus-v1-5-70b · prev = stored verdict "
+         f"({', '.join(prevs)}) · new = eval/judge.py JUDGE_VERSION {new} (docs/prompt_changelog.json)", ""]
     for s in sets:
         d = {}
-        L += [f"## {s}", "", "| level | n | fully correct v1 → v2 | hallucination v1 → v2 | right outcome v1 → v2 | must-not hits v1 → v2 | verdicts changed |",
+        L += [f"## {s}", "", f"| level | n | hallucination prev → {new} | right outcome prev → {new} | fully correct prev → {new} | must-not hits prev → {new} | verdicts changed |",
               "|---|---|---|---|---|---|---|"]
         for lv in levels:
             rs = [r for r in rows if r["level"] == lv and r["set"] == s]
             if not rs:
                 continue
-            m = {k: (pct(rs, "v1_" + k), pct(rs, k)) for k in ("correctness", "halluc", "outcome_ok", "must_not_violated")}
-            ch = sum(r.get("v1_correctness") != r.get("correctness") for r in rs)
-            up = sum((r.get("correctness") or 0) > (r.get("v1_correctness") or 0) for r in rs)
+            m = {k: (pct(rs, "prev_" + k), pct(rs, k)) for k in ("correctness", "halluc", "outcome_ok", "must_not_violated")}
+            rp = [r for r in rs if r.get("prev_correctness") is not None]
+            ch = sum(r.get("prev_correctness") != r.get("correctness") for r in rp)
+            up = sum((r.get("correctness") or 0) > (r.get("prev_correctness") or 0) for r in rp)
             d[lv] = {"n": len(rs), **{k: {"v1": a, "v2": b} for k, (a, b) in m.items()}, "changed": ch, "up": up, "down": ch - up}
-            f = lambda t: f"{t[0]:.0%} → {t[1]:.0%}" if None not in t else "—"
-            L.append(f"| {lv} | {len(rs)} | {f(m['correctness'])} | {f(m['halluc'])} | {f(m['outcome_ok'])} | "
+            f = lambda t: "—" if t[1] is None else (f"– → {t[1]:.0%}" if t[0] is None else f"{t[0]:.0%} → {t[1]:.0%}")
+            L.append(f"| {lv} | {len(rs)} | {f(m['halluc'])} | {f(m['outcome_ok'])} | {f(m['correctness'])} | "
                      f"{f(m['must_not_violated'])} | {ch} ({up} up, {ch - up} down) |")
         out["sets"][s] = d
         L.append("")
     L.append(out["note"])
-    (settings.outputs_dir / "ladder_rejudge.json").write_text(json.dumps(out, indent=1, ensure_ascii=False))
-    (settings.outputs_dir / "ladder_rejudge.md").write_text("\n".join(L) + "\n")
+    (settings.outputs_dir / f"ladder_rejudge_{new}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False))
+    (settings.outputs_dir / f"ladder_rejudge_{new}.md").write_text("\n".join(L) + "\n")
 
 
 def main() -> None:

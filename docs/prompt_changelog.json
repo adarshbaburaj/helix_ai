@@ -760,5 +760,15 @@
     "verifier_repairs": 1,
     "no_llm_share": 0.45,
     "llm_timeouts_70b": 0
+  },
+  {
+    "run": "20261205_judge_v3",
+    "split": "dev",
+    "tag": "judge v3: language rule",
+    "judge": true,
+    "judge_version": "v3",
+    "reason": "SFS requirement: answer in the user's language",
+    "change": "eval/judge.py: an answer clearly in another language than the question gets at most correctness 1. Enforced in code (language_cap: stopword / language-only-word vote, needs >= 4 points and twice the runner-up; bare numbers, codes and one-liners are never capped). The LLM prompt is the v2 prompt unchanged (JUDGE_SYSTEM = JUDGE_SYSTEM_V2). A prompt-only rule was tried first and dropped: the 70B ignored it on an English answer to an Italian question (DBQ-139, L2) and gave 0 with an invented reason on a French one (DBQ-084, old L4).",
+    "results": "Ladder (stored answers, no new LLM calls for rows judged by v2): 14 verdicts capped from 2 to 1, all on DBQ (L1 6, L2 6, L4 2: DBQ-099, DBQ-115, Italian questions answered in English); each of the 14 checked by hand as a real language mismatch. Dev: no change. Test is not re-judged; the final test run uses this judge."
   }
 ]

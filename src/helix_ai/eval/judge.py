@@ -7,7 +7,7 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from .. import llm
-from ..normalize import norm_text, numbers_in
+from ..normalize import _DISTINCTSETS, _STOPSETS, detect_lang, nfkc, norm_text, numbers_in
 
 OUTCOME_MAP = {"answer": "answer", "no answer": "no_answer", "clarifying question": "clarify"}
 
@@ -28,7 +28,7 @@ JUDGE_SCHEMA = {
     },
 }
 
-JUDGE_VERSION = "v2"
+JUDGE_VERSION = "v3"
 
 JUDGE_SYSTEM_V1 = """You are a strict evaluator of a technical product-support assistant for SFS roofing fasteners.
 Compare the BOT ANSWER with the GOLDEN ANSWER written by SFS experts. Language differences do not matter; meaning does.
@@ -40,7 +40,7 @@ Product codes and numbers must match exactly (6,1 = 6.1; × = x). Inventing a pr
 Keep notes to one or two sentences."""
 
 # v2 (judge fix after the DBQ L2-vs-L4 audit, outputs/dbq_l2_vs_l4.md): a correct extra fact must not lower the score.
-JUDGE_SYSTEM = """You are a strict evaluator of a technical product-support assistant for SFS roofing fasteners.
+JUDGE_SYSTEM_V2 = """You are a strict evaluator of a technical product-support assistant for SFS roofing fasteners.
 Compare the BOT ANSWER with the GOLDEN ANSWER written by SFS experts. Language differences do not matter; meaning does.
 - must_have: for each listed must-have fact, is it stated (or clearly equivalent) in the bot answer?
 - must_not: for each listed forbidden statement, does the bot answer make it?
@@ -50,6 +50,11 @@ Product codes and numbers must match exactly (6,1 = 6.1; × = x). Inventing a pr
 Extra facts: the bot may say more than the golden answer. An extra fact does NOT lower correctness when every number and product code in it is listed as VERIFIED in the EXTRA-FACT CHECK (checked by code against the cited document pages and the product registry, e.g. a packing unit, or the product-sheet Mat.-Nr. next to a catalogue Art.-Nr.) and it does not contradict the golden answer or a must-not item. A number or code listed as NOT FOUND is an unsupported value and counts as wrong.
 A pointer to the SFS web shop, SAP or SFS sales for information that is not in the documents (price, EAN/GTIN, stock, delivery) is correct when the golden answer gives the same pointer.
 Keep notes to one or two sentences."""
+
+# v3 = the v2 prompt unchanged + a deterministic language cap in code (language_cap below). A prompt-only rule was
+# tried first and the 70B applied it unreliably (ignored it on an English answer to an Italian question, gave 0 with an
+# invented reason on a French one), so the LLM judges content and code enforces the language.
+JUDGE_SYSTEM = JUDGE_SYSTEM_V2
 
 
 def support_check(question: str, answer: str, citations: list[dict] | None) -> dict:
@@ -93,6 +98,30 @@ def _alnum(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", norm_text(s or ""))
 
 
+LANG_NAMES = {"de": "German", "en": "English", "fr": "French", "it": "Italian"}
+
+
+def answer_lang(text: str) -> str | None:
+    """Language of a bot answer, or None when it is not clear (bare numbers, codes, one-liners). Clear = at least 4
+    points (stopword 1, language-only word 2) and twice the runner-up."""
+    words = re.findall(r"[a-zàâäçéèêëîïôöùûüßœ]+(?:[-'’][a-zàâäçéèêëîïôöùûüßœ]+)?", nfkc(text or "").lower())
+    sc = {k: 0 for k in LANG_NAMES}
+    for w in words:
+        w = w.replace("’", "'")
+        for k in sc:
+            sc[k] += (w in _STOPSETS[k] or w.split("-")[0] in _STOPSETS[k]) + 2 * (w in _DISTINCTSETS[k])
+    (best, b), (_, second) = sorted(sc.items(), key=lambda x: -x[1])[:2]
+    return best if b >= 4 and b >= 2 * second else None
+
+
+def language_cap(item: dict, answer: str) -> dict:
+    """SFS requirement: answer in the user's language. An answer clearly in another language than the question gets
+    at most correctness 1."""
+    q = (item.get("Language") or "").strip().lower() or detect_lang(item.get("Question") or "")
+    a = answer_lang(answer)
+    return {"q_lang": q, "a_lang": a, "mismatch": bool(a and q in LANG_NAMES and a != q)}
+
+
 def split_facts(s: str | None) -> list[str]:
     if not s:
         return []
@@ -122,6 +151,10 @@ def judge(item: dict, bot: dict, support: dict | None = None) -> dict:
                                JUDGE_SCHEMA, name="judgement", max_tokens=900)
     except Exception as e:  # noqa: BLE001
         return {"error": repr(e)[:300]}
+    lc = language_cap(item, answer)
+    if lc["mismatch"] and int(out.get("correctness", 0)) > 1:
+        out["correctness"] = 1
+        out["notes"] = (out.get("notes") or "") + f" [language cap: question {lc['q_lang']}, answer {lc['a_lang']}]"
     mh = out.get("must_have") or []
     mn = out.get("must_not") or []
     return {
@@ -132,6 +165,7 @@ def judge(item: dict, bot: dict, support: dict | None = None) -> dict:
         "correctness": int(out.get("correctness", 0)),
         "notes": out.get("notes", ""),
         "judge_version": JUDGE_VERSION,
+        "language": lc,
         "support": support,
         "detail": out,
     }

@@ -1,0 +1,180 @@
+{
+ "version": "v3",
+ "frozen": true,
+ "model_sha256": "c3cca775630296512f162df9e129d19247d834f02e2dae5b3e89e05624160df4",
+ "v21_heads_sha256": "bc21ee543aaf04da1934bf7c1e2a80349b3fc6f606cfee442352467eb17600fd",
+ "w": 0.25,
+ "nc_C": 16.0,
+ "nc_T": 0.230857200015483,
+ "ms_C": 16.0,
+ "ms_T": 0.04750000000000001,
+ "override_conf": 0.9375,
+ "results": {
+  "cal": {
+   "v2 (refit)": {
+    "n": 262,
+    "nc_acc": 0.8664122137404581,
+    "missing_slot_acc": 0.8587786259541985,
+    "nc_ece": 0.06866072152407118,
+    "nc_recall_yes": 0.37142857142857144,
+    "nc_precision_yes": 0.5,
+    "n_yes_gold": 35
+   },
+   "v2.1": {
+    "n": 262,
+    "nc_acc": 0.9122137404580153,
+    "missing_slot_acc": 0.9312977099236641,
+    "nc_ece": 0.03733029483838847,
+    "nc_recall_yes": 0.8857142857142857,
+    "nc_precision_yes": 0.62,
+    "n_yes_gold": 35
+   },
+   "v3 model A heads only (no rule)": {
+    "n": 262,
+    "nc_acc": 0.9274809160305344,
+    "missing_slot_acc": 0.9274809160305344,
+    "nc_ece": 0.05681125794148223,
+    "nc_recall_yes": 0.9142857142857143,
+    "nc_precision_yes": 0.6666666666666666,
+    "n_yes_gold": 35
+   },
+   "v3 (model A + slot rule)": {
+    "n": 262,
+    "nc_acc": 0.9809160305343512,
+    "missing_slot_acc": 0.9809160305343512,
+    "nc_ece": 0.007422356801728552,
+    "nc_recall_yes": 0.9142857142857143,
+    "nc_precision_yes": 0.9411764705882353,
+    "n_yes_gold": 35
+   },
+   "rule router": {
+    "n": 262,
+    "nc_acc": 0.8778625954198473,
+    "missing_slot_acc": 0.8778625954198473,
+    "nc_ece": null,
+    "nc_recall_yes": 0.11428571428571428,
+    "nc_precision_yes": 0.8,
+    "n_yes_gold": 35
+   }
+  },
+  "gold": {
+   "v2 (refit)": {
+    "n": 79,
+    "nc_acc": 0.9493670886075949,
+    "missing_slot_acc": 0.9113924050632911,
+    "nc_ece": 0.025642982766598092,
+    "nc_recall_yes": 1.0,
+    "nc_precision_yes": 0.6666666666666666,
+    "n_yes_gold": 8
+   },
+   "v2.1": {
+    "n": 79,
+    "nc_acc": 0.9493670886075949,
+    "missing_slot_acc": 0.9240506329113924,
+    "nc_ece": 0.04752049189579639,
+    "nc_recall_yes": 1.0,
+    "nc_precision_yes": 0.6666666666666666,
+    "n_yes_gold": 8
+   },
+   "v3 model A heads only (no rule)": {
+    "n": 79,
+    "nc_acc": 0.9620253164556962,
+    "missing_slot_acc": 0.9620253164556962,
+    "nc_ece": 0.014878410407091435,
+    "nc_recall_yes": 1.0,
+    "nc_precision_yes": 0.7272727272727273,
+    "n_yes_gold": 8
+   },
+   "v3 (model A + slot rule)": {
+    "n": 79,
+    "nc_acc": 0.9746835443037974,
+    "missing_slot_acc": 0.9746835443037974,
+    "nc_ece": 0.015332670231240629,
+    "nc_recall_yes": 1.0,
+    "nc_precision_yes": 0.8,
+    "n_yes_gold": 8
+   },
+   "rule router": {
+    "n": 79,
+    "nc_acc": 0.8987341772151899,
+    "missing_slot_acc": 0.8987341772151899,
+    "nc_ece": null,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 8
+   }
+  }
+ },
+ "w_trials": [
+  {
+   "w": 0.0,
+   "nc_head_cal_f1": 0.8385,
+   "n_overrides_cal": 15,
+   "override_conf": 0.9411764705882353,
+   "cal_nc_acc": 0.9694656488549618,
+   "cal_ms_acc": 0.9694656488549618
+  },
+  {
+   "w": 0.25,
+   "nc_head_cal_f1": 0.864,
+   "n_overrides_cal": 14,
+   "override_conf": 0.9375,
+   "cal_nc_acc": 0.9809160305343512,
+   "cal_ms_acc": 0.9809160305343512
+  },
+  {
+   "w": 0.5,
+   "nc_head_cal_f1": 0.8699,
+   "n_overrides_cal": 12,
+   "override_conf": 0.9285714285714286,
+   "cal_nc_acc": 0.9770992366412213,
+   "cal_ms_acc": 0.9770992366412213
+  },
+  {
+   "w": 1.0,
+   "nc_head_cal_f1": 0.8699,
+   "n_overrides_cal": 12,
+   "override_conf": 0.9285714285714286,
+   "cal_nc_acc": 0.9770992366412213,
+   "cal_ms_acc": 0.9770992366412213
+  },
+  {
+   "w": 2.0,
+   "nc_head_cal_f1": 0.8783,
+   "n_overrides_cal": 12,
+   "override_conf": 0.9285714285714286,
+   "cal_nc_acc": 0.9809160305343512,
+   "cal_ms_acc": 0.9809160305343512
+  }
+ ],
+ "gold_flips_v21_to_v3": [
+  {
+   "gold": "no",
+   "v21": "yes",
+   "v3": "no",
+   "why": "model",
+   "need": "membrane"
+  },
+  {
+   "gold": "no",
+   "v21": "yes",
+   "v3": "no",
+   "why": "slot_found",
+   "need": "membrane"
+  },
+  {
+   "gold": "no",
+   "v21": "yes",
+   "v3": "no",
+   "why": "model",
+   "need": "membrane"
+  },
+  {
+   "gold": "no",
+   "v21": "no",
+   "v3": "yes",
+   "why": "model",
+   "need": "product_code"
+  }
+ ]
+}

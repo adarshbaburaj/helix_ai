@@ -12,7 +12,7 @@ from . import facts as F
 from .router import BUILDUP, COMBINE_Q, COMPARE, DESIGN, INSTALL, LENGTH_Q, MATNO_Q, PREDRILL, PULLT, SAME_MAT
 
 TEMPLATE_INTENTS = {"policy:price", "policy:ean", "policy:design", "policy:commercial", "out_of_scope", "false_premise",
-                    "lookup_matno", "lookup", "not_intended", "by_substrate", "pullthrough", "select"}
+                    "lookup_matno", "lookup", "not_intended", "by_substrate", "pullthrough", "select", "clarify"}
 
 PU_Q = re.compile(r"(verpackung|vpe|\bve\b|packing|packaging|\bpu\b|stück|pieces|conditionnement|confezion|quantit)", re.I)
 # a second, different ask in the same question → the template would answer only half of it
@@ -126,6 +126,9 @@ def certain(ro, question: str) -> bool:
         return not (INSTALL.search(question) or COMPARE.search(question) or BUILDUP.search(question))
     if i == "out_of_scope":
         return True
+    if i == "clarify":  # the router knows exactly what is missing: ask for it in the user's language (no LLM)
+        return ro.rule in ("no_product_identity", "buildup_missing") and bool(ro.missing) and \
+            all(m in CLARIFY_NEED["en"] for m in ro.missing)
     if i == "select":  # build-up selection: the registry's combination table answers it completely
         return not (INSTALL.search(question) or COMPARE.search(question) or PULLT.search(question) or
                     PREDRILL.search(question) or WHY_Q.search(question))
@@ -493,6 +496,55 @@ def _select(ro, fb, lang):
     return s, ids, "answer"
 
 
+CLARIFY_NEED = {
+    "de": {"sleeve_code": "den Produktcode der Tülle (z. B. RP50n, FI-R-20n)",
+           "fastener_code": "den Produktcode des Befestigers (z. B. BS-4,8)",
+           "product_code": "den Produktcode oder die Materialnummer (steht auf der Etikette der Verpackung)",
+           "buildup_mm": "die Aufbauhöhe bzw. Klemmdicke in mm",
+           "substrate": "den Untergrund (Stahl, Holz, Beton, Porenbeton)"},
+    "en": {"sleeve_code": "the product code of the sleeve (e.g. RP50n, FI-R-20n)",
+           "fastener_code": "the product code of the fastener (e.g. BS-4,8)",
+           "product_code": "the product code or material number (printed on the box label)",
+           "buildup_mm": "the build-up thickness / clamping length in mm",
+           "substrate": "the substrate (steel, timber, concrete, aerated concrete)"},
+    "fr": {"sleeve_code": "le code produit de la douille (p. ex. RP50n, FI-R-20n)",
+           "fastener_code": "le code produit de la fixation (p. ex. BS-4,8)",
+           "product_code": "le code produit ou le numéro de matériel (imprimé sur l'étiquette de l'emballage)",
+           "buildup_mm": "l'épaisseur du complexe / la longueur de serrage en mm",
+           "substrate": "le support (acier, bois, béton, béton cellulaire)"},
+    "it": {"sleeve_code": "il codice prodotto del tassello (ad es. RP50n, FI-R-20n)",
+           "fastener_code": "il codice prodotto del fissaggio (ad es. BS-4,8)",
+           "product_code": "il codice prodotto o il numero materiale (stampato sull'etichetta della confezione)",
+           "buildup_mm": "lo spessore del pacchetto / la lunghezza di serraggio in mm",
+           "substrate": "il supporto (acciaio, legno, calcestruzzo, calcestruzzo cellulare)"},
+}
+CLARIFY_LEAD = {"de": "Damit ich das verlässlich beantworten kann, brauche ich {need}.",
+                "en": "To answer this reliably, I need {need}.",
+                "fr": "Pour répondre de manière fiable, merci de m'indiquer {need}.",
+                "it": "Per rispondere in modo affidabile, mi serve sapere {need}."}
+CLARIFY_COMBINE = {"de": "Welche Tülle zu welchem Befestiger passt, steht dann in den Kombinationstabellen der Produktdatenblätter.",
+                   "en": "Which sleeve fits which fastener is then documented in the combination tables of the product sheets.",
+                   "fr": "Les tableaux de combinaison des fiches produit indiquent ensuite quelle douille va avec quelle fixation.",
+                   "it": "Le tabelle di combinazione delle schede prodotto indicano poi quale tassello va con quale fissaggio."}
+CLARIFY_ASK = {"de": "Können Sie mir das angeben?", "en": "Could you tell me?", "fr": "", "it": "Può indicarmelo?"}
+LENGTH_ASK = re.compile(r"(wie lang|länge|how long|length|longueur|lung[oaih])", re.I)
+
+
+def _clarify(ro, fb, lang, question):
+    """Ask-back for exactly what the router found missing (FS-036, DBQ-140..149). A length question without a product
+    also needs the build-up: the fastener length follows from it."""
+    miss = list(ro.missing)
+    if miss == ["product_code"] and LENGTH_ASK.search(question):
+        miss += ["buildup_mm", "substrate"]
+    need = _join([CLARIFY_NEED[lang][m] for m in miss], lang)
+    s = [CLARIFY_LEAD[lang].format(need=need)]
+    if "sleeve_code" in miss and "fastener_code" in miss:
+        s.append(CLARIFY_COMBINE[lang])
+    if CLARIFY_ASK[lang]:
+        s.append(CLARIFY_ASK[lang])
+    return s, [f["id"] for f in fb.items], "clarify"
+
+
 def render(ro, fb, question: str) -> dict | None:
     """Template answer in the ask()/LLM answer format, or None (→ LLM path)."""
     if not certain(ro, question):
@@ -515,6 +567,8 @@ def render(ro, fb, question: str) -> dict | None:
         out = _pullthrough(ro, fb, lang)
     elif i == "select":
         out = _select(ro, fb, lang)
+    elif i == "clarify":
+        out = _clarify(ro, fb, lang, question)
     else:
         out = None
     if not out:

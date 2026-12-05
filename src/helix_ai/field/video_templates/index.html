@@ -1,0 +1,32 @@
+<!doctype html>
+<html
+  data-composition-variables='[{"id":"title","type":"string","label":"Title","default":"HELIX Field Copilot"},{"id":"subtitle","type":"string","label":"Subtitle","default":"Demo project · fictional roof"}]'
+>
+  <head>
+    <meta charset="utf-8" />
+    <!-- GSAP vendored into assets/ by helix_ai.field.video (no CDN) -->
+    <script src="assets/gsap.min.js"></script>
+    <style>
+      html, body { margin: 0; background: #0f0f10; }
+    </style>
+  </head>
+  <body>
+    <!-- HELIX verified-data animation. Every number on screen comes from the HELIX registry via
+         `python -m helix_ai.field.video` (it writes data-variable-values below); nothing is typed in by hand. -->
+    <div id="root" data-composition-id="main" data-start="0" data-duration="14" data-width="1920" data-height="1080">
+      <div id="product" data-composition-id="product" data-composition-src="compositions/product.html"
+           data-start="0" data-duration="4.5" data-track-index="1" data-track-kind="graphics"
+           data-width="1920" data-height="1080" data-variable-values='__PRODUCT__'></div>
+      <div id="selection" data-composition-id="selection" data-composition-src="compositions/selection.html"
+           data-start="4.5" data-duration="5" data-track-index="1" data-track-kind="graphics"
+           data-width="1920" data-height="1080" data-variable-values='__SELECTION__'></div>
+      <div id="render" data-composition-id="render" data-composition-src="compositions/render.html"
+           data-start="9.5" data-duration="4.5" data-track-index="1" data-track-kind="graphics"
+           data-width="1920" data-height="1080" data-variable-values='__RENDER__'></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

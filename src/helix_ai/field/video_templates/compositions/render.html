@@ -1,0 +1,25 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #0f0f10; color: #f4f4f5; font-family: Inter, sans-serif; }
+    #render-img { position: absolute; left: 260px; top: 140px; height: 760px; width: auto; border-radius: 18px; background: #fff; }
+    #render-text { position: absolute; left: 1080px; top: 330px; width: 640px; }
+    #render-title { font-size: 52px; font-weight: 700; }
+    #render-caption { font-size: 30px; color: #d4d4d8; margin-top: 24px; }
+    #render-note { font-size: 30px; color: #f59e0b; margin-top: 30px; }
+  </style>
+  <div id="root" data-composition-id="render" data-width="1920" data-height="1080"
+       data-composition-variables='[{"id":"img","type":"string","label":"Render image","default":"assets/render.jpg"},{"id":"title","type":"string","label":"Title","default":"Assembly"},{"id":"caption","type":"string","label":"Caption","default":"caption"}]'>
+    <img id="render-img" class="clip" data-start="0" data-duration="4.5" src="assets/render.jpg" data-var-src="img" alt="official SFS assembly render" />
+    <div id="render-text" class="clip" data-start="0" data-duration="4.5">
+      <div id="render-title" data-var-text="title">Assembly</div>
+      <div id="render-caption" data-var-text="caption">caption</div>
+      <div id="render-note">Official SFS render · schematic, not to scale</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#render-img", { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.6, ease: "power2.out" }, 0.1);
+    tl.fromTo("#render-text > div", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.2 }, 0.6);
+    window.__timelines["render"] = tl;
+  </script>
+</template>

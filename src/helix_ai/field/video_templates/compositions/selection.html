@@ -1,0 +1,54 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #0f0f10; color: #f4f4f5; font-family: Inter, sans-serif; }
+    #sel-wrap { position: absolute; left: 200px; top: 170px; width: 1520px; }
+    #sel-title { font-size: 56px; font-weight: 700; }
+    #sel-zone { font-size: 30px; color: #a1a1aa; margin-top: 10px; }
+    .sel-row { position: relative; margin-top: 70px; height: 150px; }
+    .sel-label { font-size: 30px; color: #d4d4d8; margin-bottom: 14px; }
+    .sel-track { position: absolute; left: 0; top: 56px; width: 1520px; height: 56px; border-radius: 10px; background: #27272a; }
+    #sel-buildup-bar { position: absolute; left: 0; top: 56px; height: 56px; border-radius: 10px; background: #a1a1aa; transform-origin: left center; }
+    #sel-clamp-bar { position: absolute; top: 56px; height: 56px; border-radius: 10px; background: #0a9e2a; transform-origin: left center; }
+    #sel-scale { position: absolute; top: 124px; font-size: 30px; color: #71717a; }
+    #sel-parts { margin-top: 40px; font-size: 40px; }
+    #sel-source { margin-top: 26px; font-size: 30px; color: #a1a1aa; }
+  </style>
+  <div id="root" data-composition-id="selection" data-width="1920" data-height="1080"
+       data-composition-variables='[{"id":"title","type":"string","label":"Title","default":"Selection"},{"id":"zone","type":"string","label":"Zone","default":"zone"},{"id":"buildup_mm","type":"number","label":"Build-up mm","default":100},{"id":"clamp_min_mm","type":"number","label":"Clamp min mm","default":90},{"id":"clamp_max_mm","type":"number","label":"Clamp max mm","default":110},{"id":"buildup_text","type":"string","label":"Build-up text","default":"100 mm"},{"id":"clamp_text","type":"string","label":"Clamp text","default":"90–110 mm"},{"id":"parts","type":"string","label":"Parts","default":"parts"},{"id":"source","type":"string","label":"Source","default":"source"}]'>
+    <div id="sel-wrap" class="clip" data-start="0" data-duration="5">
+      <div id="sel-title" data-var-text="title">Selection</div>
+      <div id="sel-zone" data-var-text="zone">zone</div>
+      <div class="sel-row">
+        <div class="sel-label">Build-up (roof zone) · <span data-var-text="buildup_text">100 mm</span></div>
+        <div class="sel-track"></div>
+        <div id="sel-buildup-bar"></div>
+      </div>
+      <div class="sel-row">
+        <div class="sel-label">Documented clamping length · <span data-var-text="clamp_text">90–110 mm</span></div>
+        <div class="sel-track"></div>
+        <div id="sel-clamp-bar"></div>
+        <div id="sel-scale">bars to scale against each other (0 to the larger value)</div>
+      </div>
+      <div id="sel-parts" data-var-text="parts">parts</div>
+      <div id="sel-source" data-var-text="source">source</div>
+    </div>
+  </div>
+  <script>
+    // bar geometry is computed from the registry values only (no hand-placed lengths)
+    const v = (window.__hyperframes && window.__hyperframes.getVariables && window.__hyperframes.getVariables()) || {};
+    const b = Number(v.buildup_mm ?? 100), lo = Number(v.clamp_min_mm ?? 90), hi = Number(v.clamp_max_mm ?? 110);
+    const W = 1520, max = Math.max(b, hi) * 1.05, px = (x) => (x / max) * W;
+    document.querySelector("#sel-buildup-bar").style.width = px(b) + "px";
+    const cb = document.querySelector("#sel-clamp-bar");
+    cb.style.left = px(lo) + "px";
+    cb.style.width = px(hi - lo) + "px";
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#sel-wrap", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.05);
+    tl.fromTo("#sel-buildup-bar", { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "power2.out" }, 0.5);
+    tl.fromTo("#sel-clamp-bar", { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "power2.out" }, 1.3);
+    tl.fromTo("#sel-parts", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4 }, 1.9);
+    tl.fromTo("#sel-source", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 1.6);
+    tl.to("#sel-wrap", { opacity: 0, duration: 0.3 }, 4.6);
+    window.__timelines["selection"] = tl;
+  </script>
+</template>

@@ -97,3 +97,14 @@ def test_local_whisper_transcribes_a_recording(tmp_path):
     subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(aiff), str(wav)], check=True)
     r = stt_local.transcribe(wav.read_bytes(), "en")
     assert r["text"].lower().startswith("what is the material number of this screw")
+
+
+def test_video_data_comes_from_the_registry_only():
+    from helix_ai.field import video
+    from helix_ai.registry import tools as T
+    d = video.data_for_zone("B")
+    sel = T.select_for_buildup("concrete", 250)["data"]["best"]
+    assert d["selection"]["clamp_min_mm"] == sel["clamp_min_mm"] and d["selection"]["clamp_max_mm"] == sel["clamp_max_mm"]
+    v = next(x for x in T.variants_raw("TIA-T25-6,3") if x["item"] == d["product"]["item"])
+    assert d["product"]["matno"] == v["mat_no"] and d["product"]["pu"] == f"{v['packing_unit']} pcs"
+    assert "fictional" in d["selection"]["zone"]

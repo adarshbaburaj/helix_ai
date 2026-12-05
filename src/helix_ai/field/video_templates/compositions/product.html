@@ -1,0 +1,34 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; background: #0f0f10; color: #f4f4f5; font-family: Inter, sans-serif; }
+    #product-card { position: absolute; left: 240px; top: 250px; width: 1440px; padding: 64px 80px; border-radius: 28px;
+      background: #18181b; border: 2px solid #3f3f46; }
+    #product-kicker { font-size: 34px; color: #f59e0b; letter-spacing: 0.04em; }
+    #product-item { font-size: 120px; font-weight: 900; margin-top: 12px; }
+    #product-facts { display: flex; gap: 90px; margin-top: 36px; font-size: 44px; }
+    #product-facts span b { display: block; font-size: 30px; color: #a1a1aa; font-weight: 400; margin-bottom: 6px; }
+    #product-source { margin-top: 44px; font-size: 30px; color: #a1a1aa; }
+  </style>
+  <div id="root" data-composition-id="product" data-width="1920" data-height="1080"
+       data-composition-variables='[{"id":"kicker","type":"string","label":"Kicker","default":"Confirmed from the label"},{"id":"item","type":"string","label":"Item","default":"ITEM"},{"id":"matno","type":"string","label":"Mat.-Nr.","default":"0000000"},{"id":"pu","type":"string","label":"Packing unit","default":"0"},{"id":"length","type":"string","label":"Length","default":"0 mm"},{"id":"source","type":"string","label":"Source","default":"source"}]'>
+    <div id="product-card" class="clip" data-start="0" data-duration="4.5">
+      <div id="product-kicker" data-var-text="kicker">Confirmed from the label</div>
+      <div id="product-item" data-var-text="item">ITEM</div>
+      <div id="product-facts">
+        <span><b>Mat.-Nr.</b><i data-var-text="matno">0000000</i></span>
+        <span><b>Length</b><i data-var-text="length">0 mm</i></span>
+        <span><b>Packing unit</b><i data-var-text="pu">0</i></span>
+      </div>
+      <div id="product-source" data-var-text="source">source</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#product-card", { opacity: 1, y: 0 }, { opacity: 1, y: 0, duration: 0.01 }, 0); // on screen at frame 0 (thumbnail)
+    tl.fromTo("#product-item", { opacity: 0.25 }, { opacity: 1, duration: 0.5, ease: "power2.out" }, 0.1);
+    tl.fromTo("#product-facts span", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.35, stagger: 0.18, ease: "power2.out" }, 0.6);
+    tl.fromTo("#product-source", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 1.4);
+    tl.to("#product-card", { opacity: 0, duration: 0.3 }, 4.1);
+    window.__timelines["product"] = tl;
+  </script>
+</template>

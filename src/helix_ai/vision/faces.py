@@ -34,11 +34,12 @@ def _detector():
     return _det, _haar
 
 
-def detect(bgr: np.ndarray) -> list[list[float]]:
-    """Face boxes as [x0, y0, x1, y1] in 0..1 of the image."""
+def detect(bgr: np.ndarray, side: int = 960, threshold: float = 0.35) -> list[list[float]]:
+    """Face boxes as [x0, y0, x1, y1] in 0..1 of the image. 960 px and score 0.35 (~22 ms) so people in the
+    background looking down are caught too (seen 12:01); the landmark check below drops hands and other non-faces."""
     import cv2
     H, W = bgr.shape[:2]
-    s = min(1.0, 640 / max(W, H))  # detect on <= 640 px; plenty for faces at site distance
+    s = min(1.0, side / max(W, H))
     small = cv2.resize(bgr, (int(W * s), int(H * s))) if s < 1 else bgr
     h, w = small.shape[:2]
     det, haar = _detector()
@@ -46,9 +47,17 @@ def detect(bgr: np.ndarray) -> list[list[float]]:
     if det is not None:
         with _lock:  # the detector object is not thread-safe
             det.setInputSize((w, h))
+            det.setScoreThreshold(threshold)
             _, faces = det.detect(small)
         for f in faces if faces is not None else []:
             x, y, bw, bh = f[:4]
+            # landmarks: right eye, left eye, nose, mouth corners. A real face has its nose near the middle between
+            # the eyes (0.0-0.2 of the eye distance, turned heads up to ~0.4); a hand on a trackpad scored 0.73 as a
+            # "face" with its nose 0.59 eye distances off centre (12:01 photo)
+            ex0, ex1, nx = f[4], f[6], f[8]
+            eye_d = abs(ex1 - ex0)
+            if eye_d < 1e-3 or abs(nx - (ex0 + ex1) / 2) > 0.45 * eye_d:
+                continue
             boxes.append([float(x / w), float(y / h), float((x + bw) / w), float((y + bh) / h)])
     else:
         g = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
@@ -79,16 +88,24 @@ def blur_bgr(bgr: np.ndarray, boxes: list[list[float]]) -> np.ndarray:
     return out
 
 
-def blur_jpeg(data: bytes, quality: int = 85) -> tuple[bytes, list[list[float]], float]:
+def _overlaps(a: list[float], b: list[float]) -> bool:
+    return not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
+
+
+def blur_jpeg(data: bytes, quality: int = 85, protect: list[list[float]] | None = None, side: int = 960,
+              threshold: float = 0.35) -> tuple[bytes, list[list[float]], float]:
     """(jpeg with faces blurred, face boxes, seconds). Returns the input unchanged when no face is found or on error,
-    so a broken detector never blocks the camera feed."""
+    so a broken detector never blocks the camera feed. `protect`: text boxes (0..1) that must stay readable; a face
+    box that would cover one is not blurred (a hand holding a label can look like a face to the detector)."""
     t0 = time.perf_counter()
     try:
         import cv2
         arr = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if arr is None:
             return data, [], time.perf_counter() - t0
-        boxes = detect(arr)
+        boxes = detect(arr, side, threshold)
+        if protect:
+            boxes = [b for b in boxes if not any(_overlaps(_pad(b), t) for t in protect)]
         if not boxes:
             return data, [], time.perf_counter() - t0
         ok, enc = cv2.imencode(".jpg", blur_bgr(arr, boxes), [cv2.IMWRITE_JPEG_QUALITY, quality])

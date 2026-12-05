@@ -151,6 +151,10 @@ def labels_from_ocr(rd: dict) -> list[dict]:
         else:
             status = "unknown"
         code = (item or {}).get("code") or (sorted(L["codes"])[0] if L["codes"] else None)
+        if item:  # "did you mean": only the number of the item printed on the same label, when it is a candidate
+            for n in near:
+                own = [c for c in n["candidates"] if c["number"] == item.get("mat_no")]
+                n["candidates"] = own or n["candidates"]
         out.append({"box": [round(x, 4) for x in L["box"]], "status": status, "lines": L["lines"],
                     "item": (item or {}).get("item"), "code": code, "mat_no": (item or {}).get("mat_no"),
                     "packing_unit": (item or {}).get("packing_unit"), "length_mm": (item or {}).get("length_mm"),

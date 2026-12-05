@@ -75,15 +75,18 @@ def capture(image: bytes | None, source: str = "phone", label_text: str | None =
     m = mem()
     img_name = None
     faces_n = 0
-    if image:  # faces blurred before the photo is stored, shown or read
+    pre_ocr = None
+    if image:  # faces blurred before the photo is stored or shown; label text is read first and kept sharp
         from ..vision import faces
-        image, fb, _ = faces.blur_jpeg(image)
+        pre_ocr = None if (label_text and label_text.strip()) else ocr.read(image)
+        protect = [ln["box"] for ln in (pre_ocr or {}).get("lines", []) if ln.get("box")]
+        image, fb, _ = faces.blur_jpeg(image, protect=protect, side=960, threshold=0.35)
         faces_n = len(fb)
         MEDIA.mkdir(parents=True, exist_ok=True)
         img_name = f"cap_{int(time.time() * 1000)}.jpg"
         (MEDIA / img_name).write_bytes(image)
     rd = {"ok": True, "text": label_text.strip(), "engine": "client", "latency_s": 0.0} if label_text and label_text.strip() \
-        else (ocr.read(image) if image else {"ok": False, "text": "", "error": "no image"})
+        else (pre_ocr or (ocr.read(image) if image else {"ok": False, "text": "", "error": "no image"}))
     # identity: registry match of the READ text only (perceive with label_text skips any appearance-based guess)
     pv = PV.perceive(None, "", label_text=rd.get("text") or None) if rd.get("text") else \
         {"exact": [], "codes": [], "misread": [], "decision": "unknown", "label": rd, "label_unread": True}

@@ -1,0 +1,252 @@
+{
+ "tag": "before",
+ "n": 17,
+ "summary": {
+  "page@5": 13,
+  "page@10": 13,
+  "page@20": 13,
+  "doc@5": 15,
+  "doc@10": 16,
+  "doc@20": 16
+ },
+ "rows": [
+  {
+   "id": "FS-003",
+   "lang": "DE",
+   "intent": "lookup",
+   "n_translations": 0,
+   "gold": "Product Sheet BS-6,1 p.2",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "Product Sheet BS-6,1 p.2",
+    "Product Sheet BS-6,1 p.1",
+    "Catalogo 2025 p.51"
+   ]
+  },
+  {
+   "id": "FS-004",
+   "lang": "EN",
+   "intent": "compare",
+   "n_translations": 1,
+   "gold": "System and Product Overview_FR fastening systems p.1",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "System and Product Overview_FR fastening p.1",
+    "Flachdach-Katalog 2025 p.19",
+    "Flachdach-Katalog 2025 p.23"
+   ]
+  },
+  {
+   "id": "FS-006",
+   "lang": "DE",
+   "intent": "predrill",
+   "n_translations": 1,
+   "gold": "Hardboard pre-drilling recommendations_Knauf_Aquapanel_en p.2",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "Hardboard pre-drilling recommendations_K p.2",
+    "Hardboard pre-drilling recommendations_F p.2",
+    "Hardboard pre-drilling recommendations_G p.2"
+   ]
+  },
+  {
+   "id": "FS-009",
+   "lang": "DE",
+   "intent": "install",
+   "n_translations": 0,
+   "gold": "Product Sheet BS-6,1 p.5",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "Product Sheet BS-6,1 p.5",
+    "Product Sheet BS-6,1 p.1",
+    "03_Chapter_03_FR_Int_03.02.2017 p.34"
+   ]
+  },
+  {
+   "id": "FS-017",
+   "lang": "DE",
+   "intent": "policy:price",
+   "n_translations": 0,
+   "gold": "Product Sheet BS-6,1 p.2",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "Product Sheet BS-6,1 p.2",
+    "Product Sheet BS-6,1 p.1",
+    "Flachdach-Katalog 2025 p.162"
+   ]
+  },
+  {
+   "id": "FS-030",
+   "lang": "EN",
+   "intent": "out_of_scope",
+   "n_translations": 0,
+   "gold": "System and Product Overview_FR fastening systems p.1",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "System and Product Overview_FR fastening p.1",
+    "Product Sheet BS3-4,8 p.3",
+    "Product Sheet BS-6,1 p.3"
+   ]
+  },
+  {
+   "id": "FS-032",
+   "lang": "IT",
+   "intent": "not_intended",
+   "n_translations": 0,
+   "gold": "System and Product Overview_FR fastening systems p.1; Product Sheet BS-6,1 p.1",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "Product Sheet BS-6,1 p.1",
+    "System and Product Overview_FR fastening p.1",
+    "Catalogo 2025 p.51"
+   ]
+  },
+  {
+   "id": "FS-X01",
+   "lang": "EN",
+   "intent": "open_question",
+   "n_translations": 1,
+   "gold": "Product Sheet FI-R-20 p.3; Flachdach-Katalog 2025 p.192",
+   "doc_rank": 7,
+   "page_rank": null,
+   "top3": [
+    "FR Info_2016_013_European isoweld FM app p.1",
+    "FR_Info 2024_002 New Flat Roof ETA-23_08 p.2",
+    "04_Chapter_04_FR_Int_03.02.2017_new p.60"
+   ]
+  },
+  {
+   "id": "FS-X02",
+   "lang": "EN",
+   "intent": "compare",
+   "n_translations": 2,
+   "gold": "Flachdach-Katalog 2025 p.11",
+   "doc_rank": 2,
+   "page_rank": 2,
+   "top3": [
+    "System and Product Overview_FR fastening p.1",
+    "Flachdach-Katalog 2025 p.11",
+    "Catalogo 2025 p.11"
+   ]
+  },
+  {
+   "id": "FS-X03",
+   "lang": "DE",
+   "intent": "compare",
+   "n_translations": 2,
+   "gold": "Flachdach-Katalog 2025 p.11",
+   "doc_rank": 2,
+   "page_rank": 2,
+   "top3": [
+    "System and Product Overview_FR fastening p.1",
+    "Flachdach-Katalog 2025 p.11",
+    "Catalogo 2025 p.11"
+   ]
+  },
+  {
+   "id": "FS-X04",
+   "lang": "DE",
+   "intent": "open_question",
+   "n_translations": 1,
+   "gold": "FR_Info 2022_003 p.2",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "FR_Info 2022_003 isotak sleeves on torch p.2",
+    "FR_Info 2022_003 isotak sleeves on torch p.102",
+    "Instructions isoweld-B p.38"
+   ]
+  },
+  {
+   "id": "FS-X05",
+   "lang": "DE",
+   "intent": "open_question",
+   "n_translations": 2,
+   "gold": "Flachdach-Katalog 2025 p.203",
+   "doc_rank": 1,
+   "page_rank": null,
+   "top3": [
+    "Flachdach-Katalog 2025 p.124",
+    "Flachdach-Katalog 2025 p.108",
+    "Hardboard pre-drilling recommendations_K p.2"
+   ]
+  },
+  {
+   "id": "FS-X06",
+   "lang": "DE",
+   "intent": "lookup_matno",
+   "n_translations": 0,
+   "gold": "Flachdach-Katalog 2025 p.139",
+   "doc_rank": 2,
+   "page_rank": null,
+   "top3": [
+    "Product Sheet FI-R-20n p.2",
+    "Flachdach-Katalog 2025 p.187",
+    "Flachdach-Katalog 2025 p.169"
+   ]
+  },
+  {
+   "id": "FS-X07",
+   "lang": "DE",
+   "intent": "by_substrate",
+   "n_translations": 0,
+   "gold": "Flachdach-Katalog 2025 p.12; System and Product Overview p.1",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "System and Product Overview_FR fastening p.1",
+    "Flachdach-Katalog 2025 p.125",
+    "Flachdach-Katalog 2025 p.140"
+   ]
+  },
+  {
+   "id": "FS-X08",
+   "lang": "DE",
+   "intent": "open_question",
+   "n_translations": 2,
+   "gold": "ETA 23-0859 p.4",
+   "doc_rank": null,
+   "page_rank": null,
+   "top3": [
+    "FR_Info 2021_001 New ETA-08_0262 Flat Ro p.2",
+    "FR_Info 2021_005 New Product Sheet Tools p.2",
+    "FR_Info 2020_001 Launch package Leak Det p.2"
+   ]
+  },
+  {
+   "id": "FS-X09",
+   "lang": "DE",
+   "intent": "select",
+   "n_translations": 0,
+   "gold": "Product Sheet TIA-T25-6,3 p.3; Product Sheet TIA-T25-6,3 p.2",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "Product Sheet TIA-T25-6,3 p.2",
+    "Product Sheet RP50n p.2",
+    "Product Sheet RP75n p.2"
+   ]
+  },
+  {
+   "id": "FS-X10",
+   "lang": "DE",
+   "intent": "open_question",
+   "n_translations": 1,
+   "gold": "Flachdach-Katalog 2025 p.121",
+   "doc_rank": 1,
+   "page_rank": 1,
+   "top3": [
+    "Flachdach-Katalog 2025 p.121",
+    "Flachdach-Katalog 2025 p.233",
+    "Product Sheet FI-P-16,0 p.3"
+   ]
+  }
+ ]
+}

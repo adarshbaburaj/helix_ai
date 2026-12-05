@@ -26,6 +26,8 @@ from .config import assert_host_allowed, settings
 # (that is how dev FS-X02 changed between v9 and v10 without a code change).
 READ_CACHE = os.environ.get("LLM_CACHE_READ", "1") != "0"
 WRITE_CACHE = True
+# measurement scripts (eval/recall.py) set CACHE_ONLY: a cache miss raises instead of calling the gateway
+CACHE_ONLY = False
 
 # endpoint → time.monotonic() until which it is considered down (connection refused / DNS failure)
 _down_until: dict[str, float] = {}
@@ -147,6 +149,8 @@ def chat(
         return ChatResult(text=d["text"], model=model, latency_s=0.0, cached=True, usage=d.get("usage", {}),
                           logprobs=d.get("logprobs"), finish_reason=d.get("finish_reason"), raw=d.get("raw", {}))
 
+    if CACHE_ONLY:
+        raise LLMUnavailable("cache-only mode: no cached response")
     if endpoint_down(base_url):
         raise LLMUnavailable(f"endpoint marked down after a connection failure ({model})")
     payload = {"model": model, "messages": messages, **params}

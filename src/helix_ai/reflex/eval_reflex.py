@@ -134,6 +134,32 @@ def _style(p):
     return p.get("style") or "paraphrase_v1"
 
 
+BARS = {"intent": 0.90, "route": 0.90, "needs_clarification": 0.95, "missing_slot": 0.95, "has_product_code": 0.95}
+
+
+def per_decision_gate(R, RH, U, UH, after) -> dict:
+    """Per decision: (1) bar on gold (structural: recall 1.0 on gold and held-out), (2) ECE ≤ 0.05, (3) strictly
+    beats the rule router on gold and on held-out."""
+    acc = lambda S, d: S[d]["acc"] if S and S.get(d) else None  # noqa: E731
+    out = {}
+    for d in SCORED:
+        g, h, ug, uh = acc(R, d), acc(RH, d), acc(U, d), acc(UH, d)
+        x = {"gold": g, "held": h, "rule_gold": ug, "rule_held": uh, "bar": BARS.get(d),
+             "ece": after[d]["ece"] if d in after else None}
+        if d == "risk_structural":
+            x["recall_gold"], x["recall_held"] = R["structural_recall"][0], (RH or {}).get("structural_recall", (None,))[0]
+            x["c1"] = x["recall_gold"] == 1.0 and x["recall_held"] == 1.0
+        else:
+            x["c1"] = g is not None and g >= BARS[d]
+        x["c2"] = None if x["ece"] is None else x["ece"] <= 0.05
+        x["c3"] = None not in (g, h, ug, uh) and g > ug and h > uh
+        x["safe"] = bool(x["c1"] and x["c2"] is not False and x["c3"])
+        out[d] = x
+    deps = ["intent", "needs_clarification", "risk_structural", "has_product_code"]
+    out["route"]["safe"] = out["route"]["safe"] and all(out[d]["safe"] for d in deps)
+    return out
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-bench", action="store_true")
@@ -168,6 +194,7 @@ def main(argv=None) -> None:
         "d_beats_rule_on_heldout": bool(held) and RH["mean_acc"] > UH["mean_acc"],
     }
     passed = all(gate.values())
+    per = per_decision_gate(R, RH, U, UH, after)
 
     L = []
     w = L.append
@@ -264,8 +291,9 @@ def main(argv=None) -> None:
     w(f"- Gold eval is mostly template questions ({gs.get('template', 0)} of {len(gold)}): clean but formulaic, and the "
       "student saw other instances of the same templates (other product families) in train. That favours Reflex over "
       "the rule router and the teachers; gold40 and the held-out variants are the fairer test.")
-    w("- gold40 = page-derived questions checked by hand. All other page-derived questions in train / cal carry the "
-      "unchecked 70B-thinking label.")
+    w("- gold40 = 40 eval-split items (page questions + debatable template seeds) checked by hand by the project owner "
+      "(1 of the 40 proposed labels corrected; risk_structural follows the owner's rule, also used in the r2 teacher "
+      "prompt). All other page-derived questions in train / cal carry the unchecked 70B-thinking (r2) label.")
     w("- Held-out variants are LLM-written; spoken style is simulated text, not ASR output. Variants inherit the seed's "
       "label; only codes and numbers are checked verbatim, so a paraphrase that drifts in meaning keeps a wrong label.")
     w("- route is a proposed deterministic function, not the engine's current routing; every system (rule router "
@@ -288,13 +316,30 @@ def main(argv=None) -> None:
       f"{'yes' if gate['d_beats_rule_on_heldout'] else 'no'} |")
     rec = "REFLEX_ENABLED=on" if passed else "keep off, show as experiment"
     w(f"\nRecommendation: **{rec}**." + ("" if passed else " Failed: " + ", ".join(k for k, v in gate.items() if not v) + "."))
+    w("\n### Per-decision gate (which decisions are safe to wire on their own)\n")
+    w("A decision is **safe to wire** only if all hold: (1) gold accuracy ≥ its bar (intent / route 0.90; "
+      "needs_clarification, missing_slot, has_product_code 0.95; risk_structural instead needs recall 1.0 on gold "
+      "*and* held-out); (2) ECE ≤ 0.05 after calibration (route is derived, no own ECE); (3) Reflex accuracy strictly "
+      "above the rule router on gold *and* on held-out. A tie with the rule router means: keep the rule (cheaper, "
+      "deterministic). route is only as safe as the decisions it is computed from (intent, needs_clarification, "
+      "risk_structural, has_product_code).\n")
+    w("| decision | gold acc (bar) | held-out acc | ECE after | rule gold / held-out | (1) | (2) | (3) | safe to wire |")
+    w("|---|---|---|---|---|---|---|---|---|")
+    for d, x in per.items():
+        yn_ = lambda b: "–" if b is None else ("yes" if b else "no")  # noqa: E731
+        bar = f"recall {f2(x['recall_gold'])} / {f2(x['recall_held'])} (1.0)" if d == "risk_structural" \
+            else f"{f2(x['gold'])} ({x['bar']:.2f})"
+        w(f"| {d} | {bar} | {f2(x['held'])} | {'–' if x['ece'] is None else format(x['ece'], '.3f')} | {f2(x['rule_gold'])} / {f2(x['rule_held'])} | "
+          f"{yn_(x['c1'])} | {yn_(x['c2'])} | {yn_(x['c3'])} | **{'YES' if x['safe'] else 'no'}** |")
+    safe = [d for d, x in per.items() if x["safe"]]
+    w("\nSafe to wire now: " + (", ".join(f"**{d}**" for d in safe) if safe else "**none**") + ".")
     REPORT.write_text("\n".join(L) + "\n")
 
     metrics = {"encoder": encoder, "cal_f1": b.get("cal_f1"),
                "n": {"train": len(tr), "cal": len(cal), "gold_eval": len(gold), "heldout": len(held)},
                "gold": S["gold"], "heldout": S["heldout"],
                "ece": {d: {"before": before[d]["ece"], "after": after[d]["ece"]} for d in DECISIONS},
-               "latency": lat, "size": size, "gate": gate, "recommendation": rec}
+               "latency": lat, "size": size, "gate": gate, "per_decision_gate": per, "recommendation": rec}
     METRICS.write_text(json.dumps(metrics, indent=1, default=float))
     print(json.dumps({"encoder": encoder, "gold_acc": {d: round(R[d]["acc"], 3) for d in SCORED},
                       "structural_recall": R["structural_recall"],
@@ -302,7 +347,8 @@ def main(argv=None) -> None:
                       "latency_p50": {k: v.get("p50_ms") for k, v in lat.items()},
                       "mean_acc": {s: {"gold": S["gold"][s]["mean_acc"], "heldout": S["heldout"][s]["mean_acc"]}
                                    for s, _ in systems},
-                      "gate": gate, "recommendation": rec}, indent=1, default=float))
+                      "gate": gate, "safe_to_wire": [d for d, x in per.items() if x["safe"]],
+                      "recommendation": rec}, indent=1, default=float))
 
 
 if __name__ == "__main__":

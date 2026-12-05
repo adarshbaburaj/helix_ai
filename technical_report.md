@@ -29,12 +29,13 @@ plain answers. So helix_ai is built **evidence-first**:
 Answers come back in the user's language with SFS-style citations (`Product Sheet BS-6,1 | EN | V3.01, p. 2`), a
 confidence level set by code, and a dashboard that shows the cited page with the row highlighted.
 
-**Results.** Dev (n = 20): **15/20 fully correct** (mean 1.65 / 2), 85 % right outcome (all 10 labelled outcomes
-correct), cited document and page right in 7/7 gold-source items (11/17 document, 10/17 page when the sources quoted in
-the reviewed extra answers are counted too). Held-out test (n = 5, run once): **5/5 right outcome**, 3/5 fully correct,
+**Results.** Dev (n = 20): **15/20 fully correct** (mean 1.70 / 2), **18/20 right outcome**, **0 must-not-say
+violations**, cited document and page right in 7/7 gold-source items (13/17 document, 11/17 page when the sources
+quoted in the reviewed extra answers are counted too). Held-out test (n = 5, run once): **5/5 right outcome**, 3/5 fully correct,
 0 must-not-say violations. On dev + synthetic (n = 65, cache off), **62 % of questions are answered without an LLM
 call**; p50 latency **0.02 s**, p95 **19.3 s** (was 13.7 s / 31.4 s before templates; §5). The knowledge auditor
-surfaces 249 places where the source documents disagree (§5.2).
+surfaces 249 places where the source documents disagree (§5.2). For contrast, Apertus-70B *without documents*
+puts an unsupported number or product code into 55 % of dev and 62 % of DBQ answers (§5, ladder L0).
 
 ## 2. Architecture
 
@@ -146,15 +147,24 @@ gold "Source of truth"); latency; verifier activity. With n ≤ 20, every rate c
 
 | Split (file) | n | Outcome acc. | Fully correct | Mean corr. | Must-have | Must-not viol. | Src doc | Src page | No-LLM | p50 / p95 s |
 |---|---|---|---|---|---|---|---|---|---|---|
-| dev (`outputs/eval_latest_dev.json`, v13) | 20 | 85 % (64–95) | 75 % (53–89) | 1.65 | 0.91 | 1 | 7/7 (11/17\*) | 7/7 (10/17\*) | 40 % | 3.30 / 7.69 |
+| dev (`outputs/eval_latest_dev.json`, v14) | 20 | 90 % (70–97) | 75 % (53–89) | 1.70 | 0.93 | 0 | 7/7 (13/17\*) | 7/7 (11/17\*) | 40 % | 3.60 / 21.62 |
 | test (`outputs/eval_latest_test.json`, run 1 of 2) | 5 | 5/5 (57–100) | 3/5 (23–88) | 1.40 | 0.67 | 0 | 4/5 | 3/5 | 60 % | 0.04 / 16.23 |
 
-\* including the sources quoted inside the SFS-reviewed extra answers. The remaining source misses are pages that
-retrieval never ranks (FS-X01, FS-X02/X03, FS-X08, FS-X10); FS-X05 cites the right catalogue at p. 124 instead of
-p. 203. Dev: all 10 items with a labelled outcome are right; the misses are extra-set items without a label, where the judge
-decides (FS-X01, FS-X04, FS-X05, FS-X07, FS-X10). Test: the three policy / pull-through / false-premise items are
+\* including the sources quoted inside the SFS-reviewed extra answers. Dev: all 10 items with a labelled outcome are
+right; 8 of the 10 extra items (no labelled outcome, the judge decides) are too. Test: the three policy / pull-through / false-premise items are
 answered by templates and fully correct; the two open questions (FS-007, FS-010) go to the 70B and are partly correct.
 The test split was not used for tuning.
+
+**Retrieval recall** (no LLM calls; is the gold page among the evidence pages? 17 dev items with a known source,
+`outputs/recall_*.json`):
+
+| Version | doc in top 5 | page in top 5 | page in top 20 |
+|---|---|---|---|
+| before | 15/17 | 13/17 | 13/17 |
+| + catalogue section records, catalogue prior for open questions only, catalogue-row facts | 16/17 | **14/17** | 14/17 |
+
+The three remaining misses (FS-X01, FS-X05, FS-X08) are pages that retrieval does not rank at all, so a larger
+top-k would not help.
 
 **Latency and routing** (`outputs/bench_routing_20261205_000900.md`, dev + synthetic, n = 65, LLM cache reads off,
 one question at a time as in the batch runner):
@@ -167,13 +177,42 @@ one question at a time as in the batch runner):
 Before templates (dev only): routed 11.7 / 20.6 s, 70B-only 14.3 / 36.3 s, 8B-only 7.2 / 28.1 s with 10 points lower
 outcome accuracy. Templates take ≈ 0.01 s, retrieval 1–2 s; the rest is the gateway (8B 1–1.5 s, 70B 9–48 s).
 
-**Benchmark ladder.** `TODO: ladder results from outputs/ladder_levels.md (uv run python -m helix_ai.eval.levels):
-L0 70B alone, no documents → L1 naive RAG → L2 hybrid search + reranker → L3 + registry, router, templates → L4 full
-pipeline incl. verifier → L5 + Reflex; per level on dev (20) and DBQ (151 registry questions, DE/EN/FR/IT): fully
-correct, hallucination rate, right outcome, right document + page, p50/p95.`
+**Benchmark ladder** (`eval/levels.py`, `outputs/ladder_levels.md`): the same questions through L0 Apertus-70B alone
+with no documents → L1 naive RAG (BM25 top-5, simple prompt) → L2 hybrid search + reranker → L3 + registry, router and
+templates → L4 the full pipeline with verifier → L5 + Reflex. Sets: dev (20) and DBQ, 151 questions generated from
+registry rows (DE/EN/FR/IT: Mat.-Nr. / Art.-Nr. lookups, length ranges, non-existent items, wrong substrate,
+price / EAN, missing information), each checked against its source page. *Hallucination* = an answer contains a
+number, 7-digit number or product code that is not in the question and not in its cited evidence (for L0: not
+anywhere in the documents or the registry), or it says a must-not-say fact.
 
-**Reflex router.** `TODO: Reflex results (R1 question count, R2 teacher labels, rule-vs-teacher agreement, effect on
-latency/accuracy).`
+| Level | Set | n | Fully correct | Hallucination | Right outcome | Right doc + page | p50 s |
+|---|---|---|---|---|---|---|---|
+| L0 70B, no documents | dev | 20 | 20 % | 55 % | 35 % | 0 % | 2.7 |
+| L0 70B, no documents | DBQ | 151 | 14 % | 62 % | 48 % | 0 % | 2.2 |
+| L1–L4 | dev, DBQ | | `TODO: L1–L4 rows (run in progress)` | | | | |
+
+**Reflex router (experiment, not wired in).** A small pre-retrieval classifier distilled from Apertus labels:
+frozen BGE-M3 encoder plus one logistic-regression head and one fitted temperature per decision (intent,
+needs-clarification, missing slot, structural risk, has-product-code; the route is derived from these). Trained on
+708 questions (template seeds plus Apertus-70B-thinking labels), split by template × product family, with anything
+close to the practice or synthetic questions removed (BGE-M3 cosine ≥ 0.85). Scored on gold labels: 79 eval items
+(40 checked by hand) and 57 held-out paraphrased, spoken-style and multilingual variants (incl. Swiss German).
+
+| System | Mean acc., gold eval (n = 79) | Mean acc., held-out (n = 57) | Structural-risk recall (gold / held-out) |
+|---|---|---|---|
+| Apertus-70B-thinking, labelling prompt | 0.859 | 0.865 | 0.44 / 0.33 |
+| rule router (current) | 0.833 | 0.830 | 0.44 / 0.67 |
+| zero-shot Laya (`convaiinnovations/laya-multilingual`) | 0.475 | 0.494 | 0.67 / 0.67 |
+| Laya encoder + trained heads | 0.816 | 0.795 | 0.78 / 0.67 |
+| **Reflex (BGE-M3 + heads)** | **0.899** | **0.927** | 0.89 / 0.83 |
+
+Latency per question 28 ms p50 on Apple-silicon MPS (127 ms on CPU) against seconds for a 70B call; the heads are
+0.07 MB on top of the 2.3 GB encoder. Calibration lowers the worst per-decision ECE from 0.107 to 0.070. **Gate:**
+a decision is wired only if it reaches 0.90–0.95 accuracy, ECE ≤ 0.05, structural-risk recall 1.0 and beats the
+rules. Reflex beats the rule router on both sets, but no single decision passes every bar (intent 0.77, structural
+recall 0.89), so **it stays off** and is shown as an experiment. Caveats: half of the gold eval is templated, held-out
+variants are LLM-written (spoken style is simulated, not speech recognition output), and end-to-end answer quality
+with the Reflex is untested (ladder L5).
 
 ### 5.2 Knowledge auditor findings
 
@@ -192,19 +231,16 @@ These are findings for SFS to review, not errors we corrected: the assistant cit
 
 | Cause | Fix |
 |---|---|
-| FR/IT "numéro de matériel" not recognised → open question (6 synthetic items) | router rule + test |
 | Pre-drilling tables scrambled in page text; 70B mixed up isofast/isotak columns (FS-006) | coordinate parser `registry/predrill.py`; correctness 0 → 2 |
 | Model quoted catalogue article number instead of product-sheet material number | material numbers in lookups must come from a registry fact |
 | 8B dropped details of verified facts (FS-X06, FS-X07, FS-003) | verifier coverage check → 70B repair |
-| Evidence ids leaked into answers ("siehe r1") | stripped in code + prompt rule |
-| 8B answered with the literal outcome label ("no_answer") | label-as-answer = verifier violation, test added |
 | Benchmark run overwrote the eval cache (FS-X02 dropped) | benchmarks read the cache but never write it |
 | DoP language table of contents never retrieved (FS-010 type) | ToC pages inherit the document's product code |
 
 ## 6. Limitations
 
 - **Wrong-page citations on some LLM answers.** When Apertus answers an open question from retrieved pages, it can cite
-  a related page instead of the gold one; on dev, 4 extra items need pages that retrieval never ranks (test FS-007 cited a different document than the Aquapanel pre-drilling sheet; FS-010 cited the right DoP
+  a related page instead of the gold one; 3 of 17 dev gold pages are not retrieved at all (test FS-007 cited a different document than the Aquapanel pre-drilling sheet; FS-010 cited the right DoP
   but not its table-of-contents page). Template answers always cite the registry row's page.
 - **Offline mode** answers only what the registry and templates cover (40 % of dev, 62 % of dev + synthetic); other
   questions are deferred until a connection is back.
@@ -213,10 +249,9 @@ These are findings for SFS to review, not errors we corrected: the assistant cit
 - **Catalogue vs product-sheet numbers.** Catalogues use partly different article numbers and packing units than the
   product sheets. Both are stored, but catalogue rows wrapping over several lines are missed, catalogue packing units
   are not stored, and which number SFS staff expect by default needs confirmation.
-- **Literal number checks.** A number that appears somewhere in the evidence passes the verifier even if the model
-  attaches it to the wrong property; per-claim quotes reduce but do not remove this.
-- **Registry coverage** is limited to deterministically parsed tables; FR Infos, ETAs and DoPs rely on retrieval +
-  Apertus. Superseded FR Infos are not resolved automatically.
+- **Verifier and registry limits.** A number that appears somewhere in the evidence passes even if the model attaches
+  it to the wrong property. The registry covers deterministically parsed tables only; FR Infos, ETAs and DoPs rely on
+  retrieval + Apertus, and superseded FR Infos are flagged by the auditor but not resolved automatically.
 - **Small samples.** n = 20 dev and n = 5 test: intervals are wide. The judge compares with golden answers, not with
   the documents.
 - **Photos:** identification works through printed labels only, not by shape; near-miss material numbers are
@@ -234,17 +269,9 @@ These are findings for SFS to review, not errors we corrected: the assistant cit
   Python env.
 - **Timing:** registry extraction takes seconds; BGE-M3 embeddings of 6,586 pages take 7 min on MPS (CPU in Docker is
   slower).
-- **Commands** (all output to `data/` and `outputs/`):
-  ```bash
-  cp .env.example .env && docker compose build && docker compose up -d   # or the uv steps in README.md
-  uv sync --extra ml
-  uv run python -m helix_ai.ingest.parse && uv run python -m helix_ai.registry.extract && uv run python -m helix_ai.index.build
-  uv run pytest -q                                   # 76 tests
-  uv run python -m helix_ai.preflight               # 15 readiness checks
-  uv run python -m helix_ai.eval.run_eval --split dev
-  uv run python -m helix_ai.eval.bench_routing
-  uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_tiktik.xlsx --concurrency 3
-  ```
+- **Commands:** Docker and local quick start, batch run and evaluation commands are in [README.md](README.md);
+  `uv run pytest -q` (76 tests), `uv run python -m helix_ai.preflight` (15 readiness checks),
+  `uv run python -m helix_ai.eval.levels` (ladder).
 - **PDF of this report:** `uv run --with markdown python docs/make_report_pdf.py`.
 
 ## License

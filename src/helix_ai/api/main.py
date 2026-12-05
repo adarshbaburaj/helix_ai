@@ -356,6 +356,12 @@ async def ws_session(ws: WebSocket) -> None:
         hub.clients.discard(ws)
 
 
+# ------------------------------------------------------------------ field copilot (isolated demo layer, /api/field/*)
+
+from .field import router as field_router  # noqa: E402
+
+app.include_router(field_router)
+
 # ------------------------------------------------------------------ dashboard (bundled, no CDN)
 
 DIST = REPO_ROOT / "src" / "web" / "dist"

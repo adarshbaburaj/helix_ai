@@ -31,6 +31,12 @@ ml = [
     "torch>=2.4",
 ]
 
+# Field Copilot (src/helix_ai/field): open-weights OCR (RapidOCR = PaddleOCR models on ONNX Runtime, Apache-2.0, CPU).
+# Installed with: uv sync --extra ml --extra field
+field = [
+    "rapidocr-onnxruntime>=1.3",
+]
+
 [dependency-groups]
 dev = ["pytest>=8"]
 

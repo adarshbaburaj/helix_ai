@@ -137,10 +137,18 @@ export default function App() {
 
   // Chat (default): full-screen glass view; the classic tabs stay one click away in its top pill
   const NAV: Record<string, Tab> = { Chat: "Chat", Field: "Field copilot", Ask: "Ask", Evaluation: "Evaluation", Auditor: "Knowledge auditor", Glasses: "Glasses session" };
-  if (tab === "Chat") return <ChatHome nav={Object.keys(NAV)} onNav={(t) => setTab(NAV[t])} live={live} />;
+  // the chat stays mounted (hidden on other tabs) so its conversation survives switching tabs
+  const chat = (
+    <div style={{ display: tab === "Chat" ? "block" : "none" }}>
+      <ChatHome nav={Object.keys(NAV)} onNav={(t) => setTab(NAV[t])} live={live} active={tab === "Chat"} />
+    </div>
+  );
+  if (tab === "Chat") return chat;
 
   const current = Object.keys(NAV).find((k) => NAV[k] === tab) ?? "Ask";
   return (
+    <>
+    {chat}
     <div className="chat-bg min-h-screen flex flex-col">
       <TopBar nav={Object.keys(NAV)} current={current} onNav={(t) => setTab(NAV[t])} live={live} />
       <div className="mx-6 mb-6 rounded-[28px] bg-white/92 backdrop-blur-xl shadow-2xl overflow-hidden flex-1 flex flex-col" style={{ background: "rgba(250,250,250,.94)" }}>
@@ -256,5 +264,6 @@ export default function App() {
       </footer>
       </div>
     </div>
+    </>
   );
 }

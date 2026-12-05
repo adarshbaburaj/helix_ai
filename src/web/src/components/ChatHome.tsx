@@ -39,8 +39,27 @@ const CONF: Record<string, string> = { high: "bg-emerald-400/20 text-emerald-200
 
 let _id = 1;
 
-export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (t: string) => void; live: boolean }) {
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+const STORE = "helix-chat";
+
+export default function ChatHome({ nav, onNav, live, active = true }: { nav: string[]; onNav: (t: string) => void; live: boolean; active?: boolean }) {
+  // conversation survives tab switches (component stays mounted) and page reloads (sessionStorage)
+  const [msgs, setMsgs] = useState<Msg[]>(() => {
+    try {
+      const saved: Msg[] = JSON.parse(sessionStorage.getItem(STORE) || "[]");
+      _id = Math.max(_id, ...saved.map((m) => m.id + 1), 1);
+      return saved.filter((m) => m.role === "user" || m.res || m.error); // drop answers that were still pending
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      // object URLs of local photos do not survive a reload; the server copy (capture.image_url) does
+      sessionStorage.setItem(STORE, JSON.stringify(msgs.slice(-60).map((m) => ({ ...m, photo: undefined }))));
+    } catch {
+      /* storage full: keep the in-memory conversation */
+    }
+  }, [msgs]);
   const [q, setQ] = useState("");
   const [lang, setLangRaw] = useState(() => localStorage.getItem("helix-lang") || "");
   const setLang = (l: string) => {
@@ -141,6 +160,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
     const down = (e: KeyboardEvent) => {
       const el = e.target as HTMLInputElement;
       const typing = (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") && !!el.value; // space in an empty box = talk
+      if (!active) return; // the chat is hidden on other tabs: space must not start dictation there
       if (e.code === "Space" && !e.repeat && !typing && el?.tagName !== "SELECT" && !rec.recording && !rec.arming) {
         e.preventDefault();
         talk();
@@ -158,7 +178,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [rec.recording, rec.arming, busy]);
+  }, [rec.recording, rec.arming, busy, active]);
 
   const zone = project?.project?.zones?.find((z: any) => z.id === project?.project?.active_zone);
   const setZone = async (id: string) => {
@@ -357,6 +377,13 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
         <div className="relative flex flex-col min-h-0">
           <div className="flex-1 overflow-y-auto thin-scroll px-2">
             <div className="max-w-3xl mx-auto flex flex-col gap-5 py-4">
+              {msgs.length > 0 && (
+                <div className="flex justify-end -mb-2">
+                  <button onClick={() => setMsgs([])} className="text-[11px] text-white/45 hover:text-white glass rounded-full px-3 py-1" title="start a new conversation (answers stay in the team memory)">
+                    + new conversation
+                  </button>
+                </div>
+              )}
               {msgs.length === 0 && (
                 <div className="text-center mt-24 fade-up">
                   <div className="text-3xl font-semibold mb-2">What are you working on?</div>

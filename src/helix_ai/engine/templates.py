@@ -576,6 +576,7 @@ def render(ro, fb, question: str) -> dict | None:
     if not out:
         return None
     sents, ids, outcome = out
+    sents = list(dict.fromkeys(sents))  # duplicate registry rows (2156413 is listed twice) must not repeat a sentence
     by_id = {f["id"]: f for f in fb.items}
     claims = [{"text": by_id[x]["text"], "evidence_id": x, "quote": (by_id[x].get("quote") or "")[:60]}
               for x in dict.fromkeys(ids) if x in by_id]

@@ -36,6 +36,8 @@ quoted in the reviewed extra answers are counted too). Held-out test (n = 5, run
 call**; p50 latency **0.02 s**, p95 **19.3 s** (was 13.7 s / 31.4 s before templates; §5). The knowledge auditor
 surfaces 249 places where the source documents disagree (§5.2). For contrast, Apertus-70B *without documents*
 hallucinates in 45 % of dev and 46 % of DBQ answers; the full pipeline in 0 % / 3 %, and gets the right outcome on 99 % of DBQ (§5, ladder).
+A second machine (Windows, RTX 5080) ran all 25 practice questions once on the submitted code, cache off: 19 fully
+correct, 4 partly, 2 wrong, 0 must-not-say; 16/25 without an LLM call; p50 0.0 s, p95 16.3 s, max 28.6 s.
 
 ## 2. Architecture
 
@@ -260,6 +262,8 @@ These are findings for SFS to review, not errors we corrected: the assistant cit
 | 8B dropped details of verified facts (FS-X06, FS-X07, FS-003) | verifier coverage check → 70B repair |
 | Benchmark run overwrote the eval cache (FS-X02 dropped) | benchmarks read the cache but never write it |
 | DoP language table of contents never retrieved (FS-010 type) | ToC pages inherit the document's product code |
+| System comparisons (isoweld vs isotak) took 52–60 s through the 70B | template from the overview matrix; 0.03 s |
+| "In which languages is the DoP available?" refused as a stock question | document words are exempt from the stock rule |
 
 ## 6. Limitations
 
@@ -270,6 +274,8 @@ These are findings for SFS to review, not errors we corrected: the assistant cit
   questions are deferred until a connection is back.
 - **Gateway latency.** 70B answers take 9–48 s on the shared gateway and dominate p95; the 25 s cap trades some
   quality for a bound. On dedicated vLLM hardware this would drop substantially (not measured).
+- **Silent reranker fallback.** If the reranker weights are not in the local cache, the engine logs one line and
+  answers without reranking; on the second machine this lowered practice-set quality until the weights were loaded.
 - **Catalogue vs product-sheet numbers.** Catalogues use partly different article numbers and packing units than the
   product sheets. Both are stored, but catalogue rows wrapping over several lines are missed, catalogue packing units
   are not stored, and which number SFS staff expect by default needs confirmation.

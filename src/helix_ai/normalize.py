@@ -64,18 +64,33 @@ _STOP = {
           "vite tassello tetto legno calcestruzzo acciaio".split(),
 }
 _STOPSETS = {k: set(v) for k, v in _STOP.items()}
+# words that occur in one language only (weight 2): short code-heavy questions often have just one or two words,
+# and the shared articles (la / le / in / e) left FR and IT tied ("Esiste la BS-6,1×320? Che numero ha?" → French)
+_DISTINCT = {
+    "de": "habt hat haben gibt welche welchen welcher wie lang länge längen nummer lieferbar brauche passt passende".split(),
+    "en": "there its is what which how length lengths number available need does fit".split(),
+    "fr": "existe est-ce qu'est quel quelle quels quelles son sa ses numéro longueur longueurs disponible faut "
+          "puis-je pouvez avez-vous combien".split(),
+    "it": "esiste che ha hanno numero qual quale quali lunghezza lunghezze disponibile codice serve posso avete "
+          "quanto quanti c'è dove questa questo della dello degli delle".split(),
+}
+_DISTINCTSETS = {k: set(v) for k, v in _DISTINCT.items()}
 
 
 def detect_lang(text: str, default: str = "en") -> str:
     """Stopword vote over DE/EN/FR/IT. Returns 'de' | 'en' | 'fr' | 'it'."""
-    words = re.findall(r"[a-zàâäçéèêëîïôöùûüßœ]+", nfkc(text).lower())
+    words = re.findall(r"[a-zàâäçéèêëîïôöùûüßœ]+(?:[-'’][a-zàâäçéèêëîïôöùûüßœ]+)?", nfkc(text).lower())
     if not words:
         return default
     c = Counter()
     for w in words:
+        w = w.replace("’", "'")
         for lang, st in _STOPSETS.items():
-            if w in st:
+            if w in st or w.split("-")[0] in st:
                 c[lang] += 1
+        for lang, st in _DISTINCTSETS.items():
+            if w in st:
+                c[lang] += 2
     # German nouns / umlauts tip-break
     if any(ch in text for ch in "äöüß"):
         c["de"] += 1

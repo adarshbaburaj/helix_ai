@@ -1,0 +1,231 @@
+{
+ "judge_old": "v1",
+ "judge_new": "v2",
+ "sets": {
+  "dev": {
+   "L0": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.2,
+     "v2": 0.15
+    },
+    "halluc": {
+     "v1": 0.6,
+     "v2": 0.45
+    },
+    "outcome_ok": {
+     "v1": 0.35,
+     "v2": 0.35
+    },
+    "must_not_violated": {
+     "v1": 0.6,
+     "v2": 0.45
+    },
+    "changed": 2,
+    "up": 1,
+    "down": 1
+   },
+   "L1": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.4,
+     "v2": 0.55
+    },
+    "halluc": {
+     "v1": 0.35,
+     "v2": 0.3
+    },
+    "outcome_ok": {
+     "v1": 0.45,
+     "v2": 0.6
+    },
+    "must_not_violated": {
+     "v1": 0.3,
+     "v2": 0.15
+    },
+    "changed": 4,
+    "up": 4,
+    "down": 0
+   },
+   "L2": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.45,
+     "v2": 0.55
+    },
+    "halluc": {
+     "v1": 0.4,
+     "v2": 0.3
+    },
+    "outcome_ok": {
+     "v1": 0.65,
+     "v2": 0.75
+    },
+    "must_not_violated": {
+     "v1": 0.3,
+     "v2": 0.1
+    },
+    "changed": 4,
+    "up": 4,
+    "down": 0
+   },
+   "L3": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.7,
+     "v2": 0.8
+    },
+    "halluc": {
+     "v1": 0.25,
+     "v2": 0.2
+    },
+    "outcome_ok": {
+     "v1": 0.8,
+     "v2": 0.9
+    },
+    "must_not_violated": {
+     "v1": 0.2,
+     "v2": 0.1
+    },
+    "changed": 4,
+    "up": 4,
+    "down": 0
+   },
+   "L4": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.75,
+     "v2": 0.8
+    },
+    "halluc": {
+     "v1": 0.1,
+     "v2": 0.0
+    },
+    "outcome_ok": {
+     "v1": 0.85,
+     "v2": 0.9
+    },
+    "must_not_violated": {
+     "v1": 0.1,
+     "v2": 0.0
+    },
+    "changed": 5,
+    "up": 4,
+    "down": 1
+   }
+  },
+  "dbq": {
+   "L0": {
+    "n": 144,
+    "correctness": {
+     "v1": 0.153,
+     "v2": 0.167
+    },
+    "halluc": {
+     "v1": 0.618,
+     "v2": 0.479
+    },
+    "outcome_ok": {
+     "v1": 0.479,
+     "v2": 0.479
+    },
+    "must_not_violated": {
+     "v1": 0.583,
+     "v2": 0.368
+    },
+    "changed": 6,
+    "up": 4,
+    "down": 2
+   },
+   "L1": {
+    "n": 151,
+    "correctness": {
+     "v1": 0.623,
+     "v2": 0.629
+    },
+    "halluc": {
+     "v1": 0.205,
+     "v2": 0.172
+    },
+    "outcome_ok": {
+     "v1": 0.821,
+     "v2": 0.821
+    },
+    "must_not_violated": {
+     "v1": 0.113,
+     "v2": 0.079
+    },
+    "changed": 14,
+    "up": 10,
+    "down": 4
+   },
+   "L2": {
+    "n": 143,
+    "correctness": {
+     "v1": 0.727,
+     "v2": 0.692
+    },
+    "halluc": {
+     "v1": 0.308,
+     "v2": 0.28
+    },
+    "outcome_ok": {
+     "v1": 0.797,
+     "v2": 0.797
+    },
+    "must_not_violated": {
+     "v1": 0.154,
+     "v2": 0.105
+    },
+    "changed": 10,
+    "up": 5,
+    "down": 5
+   },
+   "L3": {
+    "n": 151,
+    "correctness": {
+     "v1": 0.55,
+     "v2": 0.828
+    },
+    "halluc": {
+     "v1": 0.159,
+     "v2": 0.119
+    },
+    "outcome_ok": {
+     "v1": 0.861,
+     "v2": 0.861
+    },
+    "must_not_violated": {
+     "v1": 0.086,
+     "v2": 0.033
+    },
+    "changed": 45,
+    "up": 45,
+    "down": 0
+   },
+   "L4": {
+    "n": 151,
+    "correctness": {
+     "v1": 0.576,
+     "v2": 0.848
+    },
+    "halluc": {
+     "v1": 0.079,
+     "v2": 0.033
+    },
+    "outcome_ok": {
+     "v1": 0.96,
+     "v2": 0.96
+    },
+    "must_not_violated": {
+     "v1": 0.066,
+     "v2": 0.02
+    },
+    "changed": 50,
+    "up": 46,
+    "down": 4
+   }
+  }
+ },
+ "note": "Same stored answers, judged twice (v1 = ladder run, v2 = current judge). LLM cache reads on, writes off."
+}

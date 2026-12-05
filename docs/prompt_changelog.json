@@ -867,5 +867,27 @@
     "verifier_repairs": 1,
     "no_llm_share": 0.5,
     "llm_timeouts_70b": 0
+  },
+  {
+    "run": "20261205_073607_dev",
+    "split": "dev",
+    "tag": "router: screw/Schraube not inside screwdriver/Schraubendreher (no dev/DBQ route changed)",
+    "judge": true,
+    "n": 20,
+    "outcome_accuracy": 0.9,
+    "correct_2": 0.85,
+    "correctness_mean": 1.8,
+    "must_have_recall": 0.94,
+    "must_not_violations": 0,
+    "src_doc_accuracy": 1.0,
+    "src_page_accuracy": 1.0,
+    "src_doc_accuracy_ext": 0.7647058823529411,
+    "src_page_accuracy_ext": 0.6470588235294118,
+    "latency_p50_s": 0.52,
+    "latency_p95_s": 7.38,
+    "verifier_claims_dropped": 9,
+    "verifier_repairs": 1,
+    "no_llm_share": 0.5,
+    "llm_timeouts_70b": 0
   }
 ]

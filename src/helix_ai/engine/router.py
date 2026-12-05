@@ -60,7 +60,8 @@ PULLT = R(r"(pull-?through|durchzug\w*|ausreiss\w*|ausreiß\w*|arrachement|estra
 COMPARE = R(r"(unterschied|difference|différence|differenza|vergleich|compare|comparison|versus|\bvs\.?\b|gegenüber|unterscheid)")
 SAME_MAT = R(r"(same material|gleiche[nm]? material|gleiche[nm]? werkstoff|selben material|même matériau|stesso materiale)")
 LIST_Q = R(r"(\balle\b|\ball\b|which|welche|quels|quelles|quali|liste|list|tous|tutti|suche)")
-FASTENER_N = R(r"(befestiger|fastener|schraube|screw|fixation|\bvis\b|dübel|anchor|fissag|\bvite\b|viti)")
+# not inside "screwdriver" / "Schraubendreher" / "Schrauber": "Which screwdriver speed …" is not a fastener list
+FASTENER_N = R(r"(befestiger|fastener|schraube(?!ndreher|r\b)|screw(?!driver)|fixation|\bvis\b|dübel|anchor|fissag|\bvite\b|viti)")
 COMBINE_Q = R(r"(combine|kombin|passend|passt|which sleeve|welche tülle|which plate|welche[nr]? teller|quelle douille|"
               r"quel(le)? plaquette|quale tassello|zubehör|accessor)")
 

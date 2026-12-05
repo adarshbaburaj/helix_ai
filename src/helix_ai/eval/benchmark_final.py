@@ -628,6 +628,81 @@ def timing_report(top: int = 12) -> dict:
     return res
 
 
+# ------------------------------------------------------------------ speed fixes: L4 re-timed, before vs after
+
+SPEED = OUT_DIR / "speed_l4.jsonl"
+
+
+def speed_check(sets: list[str]) -> None:
+    """Re-time L4 alone (cache off, concurrency 1) after the speed fixes and compare per route with the L4 rows of the
+    final benchmark run. Writes data/benchmark_final/speed_l4.jsonl and outputs/benchmark_speed_fix.md."""
+    global _cur
+    from . import levels as LV
+    from ..engine.router import route
+    llm.READ_CACHE, llm.WRITE_CACHE = False, False
+    LV.S.warmup()
+    stamp = LV.index_stamp()
+    new = []
+    for s in sets:
+        for k, it in enumerate(items(s)):
+            with _cur_lock:
+                _cur = []
+            t0 = time.perf_counter()
+            try:
+                res, err = LV.level_l4(it["Question"]), None
+            except Exception as e:  # noqa: BLE001
+                res, err = {"answer": "", "outcome": "error"}, repr(e)[:300]
+            dt = time.perf_counter() - t0
+            with _cur_lock:
+                calls, _cur = _cur, None
+            new.append({"system": "L4", "set": s, "id": it["ID"], "stamp": stamp, "t_s": round(dt, 3), "error": err,
+                        "answer": res.get("answer", ""), "outcome": res.get("outcome"), "calls": calls})
+            print(f"speed {s} {k + 1}/{len(items(s))} {it['ID']} {dt:.2f}s", flush=True)
+    SPEED.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in new))
+    old = {(r["set"], r["id"]): r for r in map(json.loads, ANS.open()) if r["system"] == "L4"}
+    qtext = {(s, i["ID"]): i["Question"] for s in sets for i in items(s)}
+    tab: dict[tuple, dict] = {}
+    for r in new:
+        key = (r["set"], r["id"])
+        o = old.get(key)
+        if not o:
+            continue
+        intent = route(qtext[key]).intent
+        d = tab.setdefault((r["set"], intent), {"n": 0, "old": [], "new": [], "old_llm": 0, "new_llm": 0, "old_out": 0, "new_out": 0,
+                                                "same": 0})
+        d["n"] += 1
+        d["old"].append(o["t_s"]); d["new"].append(r["t_s"])
+        d["old_llm"] += bool(o.get("calls")); d["new_llm"] += bool(r.get("calls"))
+        d["old_out"] += sum(c.get("out") or 0 for c in o.get("calls") or [])
+        d["new_out"] += sum(c.get("out") or 0 for c in r.get("calls") or [])
+        d["same"] += (o.get("answer") or "").strip() == (r.get("answer") or "").strip()
+    L = ["# Speed fixes: L4 before vs after", "",
+         f"Before: L4 rows of the final benchmark run (`data/benchmark_final/answers.jsonl`). After: L4 re-run on {stamp} "
+         "(`data/benchmark_final/speed_l4.jsonl`). Both cache off, concurrency 1, same gateway; the gateway's own speed "
+         "varies over the day, so compare totals and LLM share first, single times second.", "",
+         "Fixes measured: (2) ask-backs (clarify) from a 4-language template (1a31b7f); (3) range lookups ('which lengths "
+         "does X come in') and item lookups whose name contains a membrane (FI-P-6,8-TPO) use the lookup template "
+         "(a27ed02). The open_question rows of the 07:00 run used a concise-answer prompt with max_tokens 600 that was "
+         "rejected afterwards (outputs/concise_ab.md): ignore those rows.", ""]
+    for s in sets:
+        rows = [(k[1], v) for k, v in tab.items() if k[0] == s]
+        if not rows:
+            continue
+        L += [f"## {s}", "", "| route | n | LLM before → after | p50 s before → after | total s before → after | "
+              "output tokens before → after | same answer |", "|---|---|---|---|---|---|---|"]
+        tot_o = tot_n = 0.0
+        for intent, d in sorted(rows, key=lambda x: -sum(x[1]["old"])):
+            tot_o += sum(d["old"]); tot_n += sum(d["new"])
+            L.append(f"| {intent} | {d['n']} | {d['old_llm']} → {d['new_llm']} | {_q(d['old'], 0.5)} → {_q(d['new'], 0.5)} | "
+                     f"{sum(d['old']):.1f} → {sum(d['new']):.1f} | {d['old_out']} → {d['new_out']} | {d['same']}/{d['n']} |")
+        allo = [x for _, d in rows for x in d["old"]]; alln = [x for _, d in rows for x in d["new"]]
+        L.append(f"| **all** | {len(allo)} | {sum(d['old_llm'] for _, d in rows)} → {sum(d['new_llm'] for _, d in rows)} | "
+                 f"{_q(allo, 0.5)} → {_q(alln, 0.5)} | {tot_o:.1f} → {tot_n:.1f} | | |")
+        L.append(f"\np95 s: {_q(allo, 0.95)} → {_q(alln, 0.95)}\n")
+    (settings.outputs_dir / "benchmark_speed_fix.md").write_text("\n".join(L) + "\n")
+    print("\n".join(L))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build-rag", action="store_true")
@@ -635,6 +710,7 @@ def main() -> None:
     ap.add_argument("--judge", action="store_true")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--timing", action="store_true", help="only the timing log (no judge needed)")
+    ap.add_argument("--speed", action="store_true", help="re-time L4 alone and compare with the benchmark run per route")
     ap.add_argument("--sets", default="dev,dbq")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--workers", type=int, default=3, help="judge concurrency (judging is not timed)")
@@ -650,6 +726,8 @@ def main() -> None:
         report()
     if a.timing:
         timing_report()
+    if a.speed:
+        speed_check(a.sets.split(","))
 
 
 if __name__ == "__main__":

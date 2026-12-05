@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .. import llm
 from ..config import REPO_ROOT, settings
 from ..engine import pipeline
 from ..index import search as S
@@ -80,7 +81,7 @@ def health() -> dict:
     return {"ok": True, "index": idx, "dense": (settings.index_dir / "dense.npy").exists(),
             "registry": settings.registry_path.exists(), "llm_configured": bool(settings.llm_base_url and settings.llm_api_key),
             "main_model": settings.llm_name, "fast_model": settings.llm_fast_name, "routing": pipeline.ROUTING,
-            "tts": settings.tts_provider}
+            "tts": settings.tts_provider, "offline": llm.OFFLINE}
 
 
 @app.post("/api/ask")
@@ -95,7 +96,7 @@ async def ask(body: AskIn) -> dict:
 @app.post("/api/ask_multimodal")
 async def ask_multimodal(text: str | None = Form(None), lang: str | None = Form(None), source: str | None = Form("upload"),
                          image: UploadFile | None = File(None), audio: UploadFile | None = File(None),
-                         speak: bool = Form(True)) -> dict:
+                         speak: bool = Form(True), label_text: str | None = Form(None)) -> dict:
     loop = asyncio.get_running_loop()
     t0 = time.perf_counter()
     perception: dict = {}
@@ -108,12 +109,13 @@ async def ask_multimodal(text: str | None = Form(None), lang: str | None = Form(
         perception["transcript"] = tr
         question = (question + " " + tr.get("text", "")).strip()
     img_path = None
-    if image is not None:
+    if image is not None or label_text:
         from ..vision import perceive
-        data = await image.read()
-        img_path = MEDIA_DIR / f"img_{int(time.time() * 1000)}.jpg"
-        img_path.write_bytes(data)
-        pv = await loop.run_in_executor(None, perceive.perceive, data, question)
+        data = await image.read() if image is not None else None
+        if data:
+            img_path = MEDIA_DIR / f"img_{int(time.time() * 1000)}.jpg"
+            img_path.write_bytes(data)
+        pv = await loop.run_in_executor(None, perceive.perceive, data, question, label_text)
         perception["vision"] = pv
         question = perceive.augment_question(question, pv)
     if not question:
@@ -145,6 +147,33 @@ def media(name: str):
     if p.parent != MEDIA_DIR.resolve() or not p.exists():
         raise HTTPException(404)
     return FileResponse(p)
+
+
+class OfflineIn(BaseModel):
+    on: bool
+
+
+@app.get("/api/offline")
+def offline_state() -> dict:
+    return {"offline": llm.OFFLINE, "gateway_down": llm.endpoint_down(settings.llm_base_url) if settings.llm_base_url else True}
+
+
+@app.post("/api/offline")
+def offline_set(body: OfflineIn) -> dict:
+    """Runtime offline toggle: no remote LLM calls. Templates, registry lookups, photo label check (local OCR or
+    client label text) and the safety checks keep working; questions that need the model are deferred."""
+    llm.OFFLINE = body.on
+    return offline_state()
+
+
+@app.get("/api/fr_image/{name}")
+def fr_image(name: str):
+    """Official SFS system renders, served only by exact name from the indexed FR Images folder."""
+    from ..engine import fr_images
+    p = fr_images.index().get(name)
+    if p is None:
+        raise HTTPException(404)
+    return FileResponse(p, headers={"Cache-Control": "max-age=3600"})
 
 
 # ------------------------------------------------------------------ sources
@@ -271,6 +300,13 @@ def select(substrate: str, buildup_mm: float, sleeve: str | None = None) -> dict
     return {"result": res, "viz_data": R.viz_data({"type": "selection"}, {"selection": res["data"]}, None)}
 
 
+@app.get("/api/auditor")
+def auditor() -> dict:
+    """Knowledge auditor: source disagreements with provenance, labelled for review, never auto-resolved."""
+    from ..engine import auditor as AU
+    return AU.findings()
+
+
 @app.get("/api/registry/matrix")
 def matrix(substrate: str | None = None) -> dict:
     rows = T.q("SELECT * FROM system_matrix" + (" WHERE substrate=?" if substrate else ""), *([substrate] if substrate else []))
@@ -286,6 +322,8 @@ def eval_latest() -> dict:
         out[p.stem.replace("eval_latest_", "")] = json.loads(p.read_text())
     cl = REPO_ROOT / "docs" / "prompt_changelog.json"
     out["history"] = json.loads(cl.read_text()) if cl.exists() else []
+    ld = settings.outputs_dir / "ladder.json"
+    out["ladder"] = json.loads(ld.read_text()) if ld.exists() else None
     vl = settings.outputs_dir / "verifier_log.jsonl"
     out["verifier_events"] = sum(1 for _ in vl.open()) if vl.exists() else 0
     return out

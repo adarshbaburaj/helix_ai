@@ -259,6 +259,8 @@ def build(route) -> FactBook:
             fb.add("The requirement differs per fastening system (isofast, isotak, isoweld); name the system if it is not given.",
                    kind="policy")
         fb.data.pop("predrill_notes", None)
+        fb.viz = {"type": "predrill_table", "board": board, "system": system, "thickness": thk, "matched": d["matched"]}
+        fb.data["predrill_rows"] = rows
         fb.outcome = "answer"
         return fb
 

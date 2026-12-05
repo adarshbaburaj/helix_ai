@@ -224,3 +224,23 @@ def test_not_intended_pullout_question_is_template():
     ro = route(q)
     t = TP.render(ro, F.build(ro), q)
     assert ro.intent == "not_intended" and t and t["outcome"] == "no_answer" and "BS-6,1" in t["answer"]
+
+
+def test_cite_index_page_detection_and_question_values():
+    from helix_ai.engine import cite as C
+    toc = "\n".join(f"{l} - Declaration{'.' * 40}{i}" for i, l in enumerate(["EN", "DE", "FR", "IT", "CZ"], 3))
+    assert C.is_index_page(toc)
+    assert not C.is_index_page("Anwendung\nLastverteilteller, konvex\nMaterial: Stahl\n82\n40\nØ 7\n5.8\n1.0")
+    strong, weak = C.answer_values("Use IF/IG-C-82×40 for BS-6,1 (EAD 030351).", [], question="Which plate for BS-6,1?")
+    assert ("code", "IF/IG-C-82×40") in strong and all(v != "BS-6,1" for _, v in strong)
+    assert "82" in weak
+
+
+def test_cite_assign_prefers_value_page():
+    from helix_ai.engine import cite as C
+    from helix_ai.index import search as S
+    rec = S.db().execute("SELECT doc_id, page FROM pages WHERE doc_title='Flachdach-Katalog 2025' AND page IN (108,124)").fetchall()
+    pages = [{"doc_id": r["doc_id"], "page": r["page"]} for r in rec]
+    out = C.assign("Für harte Untergründe ist IF/IG-C-82×40 vorgesehen (EAD 030351-00-0402, FM 4470).", [], [], pages, "de",
+                   question="Welchen Lastverteilteller auf Aquapanel?")
+    assert out and out[0]["page"] == 124 and out[0]["assigned"] == "deterministic"

@@ -32,6 +32,15 @@ class Settings:
     llm_json_mode: str = field(default_factory=lambda: _env("LLM_JSON_MODE", "json_schema"))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "120")))
     llm_main_timeout_s: float = field(default_factory=lambda: float(_env("LLM_MAIN_TIMEOUT_S", "25")))  # hard cap on 70B calls
+    # Optional second Apertus endpoint, tried after 70B and 8B on the main gateway failed. Empty = not configured.
+    # It must serve an Apertus model (all answer text is written by Apertus); other model names are refused.
+    llm_fallback_base_url: str = field(default_factory=lambda: _env("LLM_FALLBACK_BASE_URL").rstrip("/"))
+    llm_fallback_name: str = field(default_factory=lambda: _env("LLM_FALLBACK_NAME") or _env("LLM_NAME", "swiss-ai/Apertus-v1.5-70B"))
+    llm_fallback_api_key: str = field(default_factory=lambda: _env("LLM_FALLBACK_API_KEY"))
+    # an endpoint that refused the connection is skipped for this long (no retry storm during an outage)
+    llm_down_s: float = field(default_factory=lambda: float(_env("LLM_DOWN_S", "30")))
+    # offline mode: no LLM calls at all; templates, registry lookups, photo check and safety checks still work
+    offline: bool = field(default_factory=lambda: _env("HELIX_OFFLINE", "0") in ("1", "true", "yes"))
 
     # Vision (defaults to the Apertus endpoint)
     vision_base_url: str = field(default_factory=lambda: (_env("VISION_BASE_URL") or _env("LLM_BASE_URL")).rstrip("/"))
@@ -76,7 +85,7 @@ class Settings:
 
     def allowed_hosts(self) -> set[str]:
         """Runtime network allow-list: the Apertus gateway, the vision endpoint, and TTS only if enabled."""
-        hosts = {urlparse(u).hostname for u in (self.llm_base_url, self.vision_base_url) if u}
+        hosts = {urlparse(u).hostname for u in (self.llm_base_url, self.vision_base_url, self.llm_fallback_base_url) if u}
         if self.tts_provider == "elevenlabs":
             hosts.add("api.elevenlabs.io")
         hosts |= {"localhost", "127.0.0.1"}

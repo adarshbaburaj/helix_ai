@@ -52,7 +52,7 @@ export default function SourceViewer({ refs, active, setActive }: { refs: Source
             alt="source page"
           />
         ) : (
-          <pre className="mono text-[11px] whitespace-pre-wrap bg-white p-3 rounded shadow">{meta?.text ?? "loading…"}</pre>
+          <pre className="mono text-[11px] whitespace-pre-wrap bg-white p-3 rounded shadow">{meta ? <Marked text={meta.text ?? ""} q={cur.quote} /> : "loading…"}</pre>
         )}
       </div>
       {cur.quote && (
@@ -61,5 +61,15 @@ export default function SourceViewer({ refs, active, setActive }: { refs: Source
         </div>
       )}
     </div>
+  );
+}
+
+function Marked({ text, q }: { text: string; q?: string | null }) {
+  if (!q || q.length < 2) return <>{text}</>;
+  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"));
+  return (
+    <>
+      {parts.map((p, i) => (i % 2 === 1 ? <mark key={i} className="bg-amber-300">{p}</mark> : <span key={i}>{p}</span>))}
+    </>
   );
 }

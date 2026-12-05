@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AskResult, getJSON, SUBSTRATE_LABEL } from "../api";
 import type { SourceRef } from "./SourceViewer";
 import { SelectionViz } from "./Viz";
+import SourceViewer from "./SourceViewer";
 
 const CONF_STYLE: Record<string, string> = {
   high: "bg-emerald-100 text-emerald-800 border-emerald-300",
@@ -28,7 +29,9 @@ export function AnswerCard({ r, onOpen, onAsk }: { r: AskResult; onOpen: (s: Sou
           {r.lang.toUpperCase()} · confidence {r.confidence_label}
         </span>
         <span className="text-[11px] text-zinc-500">⏱ {r.timings?.t_total?.toFixed(1)} s</span>
-        {r.verify?.fallback && <span className="text-[11px] px-2 py-0.5 rounded bg-red-600 text-white">LLM offline: verified facts shown verbatim</span>}
+        {r.verify?.template && <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-700 text-white">no LLM: template from the registry</span>}
+        {r.verify?.deferred && <span className="text-[11px] px-2 py-0.5 rounded bg-zinc-600 text-white">deferred, needs connection</span>}
+        {r.verify?.fallback && !r.verify?.deferred && <span className="text-[11px] px-2 py-0.5 rounded bg-red-600 text-white">LLM offline: verified facts shown verbatim</span>}
         <span className="flex-1" />
         <button onClick={flag} disabled={flagged} className="text-[11px] text-zinc-500 underline disabled:no-underline">
           {flagged ? "flagged for review" : "flag answer"}
@@ -51,6 +54,75 @@ export function AnswerCard({ r, onOpen, onAsk }: { r: AskResult; onOpen: (s: Sou
               📄 {c.citation}
             </button>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ST_STYLE: Record<string, string> = { passed: "text-emerald-700", failed: "text-red-700", "not assessed": "text-zinc-500" };
+const ST_SYM: Record<string, string> = { passed: "✓", failed: "✗", "not assessed": "○" };
+
+export function EvidenceRecord({ r }: { r: AskResult }) {
+  const [open, setOpen] = useState(false);
+  const e: any = (r as any).evidence_record;
+  if (!e || e.error) return null;
+  const download = () => {
+    const blob = new Blob([JSON.stringify(e, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `evidence_record_${e.created.replace(/[^0-9]/g, "")}.json`;
+    a.click();
+  };
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200">
+      <button className="w-full text-left px-4 py-2 text-sm font-semibold text-zinc-700 flex gap-2" onClick={() => setOpen(!open)}>
+        <span>{open ? "▾" : "▸"} Evidence record</span>
+        <span className="font-normal text-zinc-500 text-xs mt-0.5">
+          {e.sources.length} source{e.sources.length === 1 ? "" : "s"} · {e.summary.passed} checks passed · {e.summary.failed} failed · {e.summary["not assessed"]} not assessed · {e.path} · {e.latency_s} s
+        </span>
+      </button>
+      {open && (
+        <div className="px-4 pb-4 text-xs flex flex-col gap-3">
+          <div className="text-zinc-500 italic">{e.kind}</div>
+          <table className="w-full">
+            <thead>
+              <tr className="text-left text-zinc-500">
+                <th className="pr-2">Document</th>
+                <th className="pr-2">Version / date</th>
+                <th className="pr-2">Page</th>
+                <th>Supporting text</th>
+              </tr>
+            </thead>
+            <tbody>
+              {e.sources.map((s: any, i: number) => (
+                <tr key={i} className="border-t border-zinc-100 align-top">
+                  <td className="pr-2 py-1">
+                    {s.document}
+                    {s.superseded && <span className="ml-1 text-red-700">(superseded)</span>}
+                    <div className="text-zinc-400">{s.doc_type?.replace("_", " ")} · {s.assignment}</div>
+                  </td>
+                  <td className="pr-2">{[s.version, s.date].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className="pr-2">{s.page ?? "—"}</td>
+                  <td className="mono text-[11px]">{s.supporting_text}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div>
+            {e.checks.map((c: any, i: number) => (
+              <div key={i} className={ST_STYLE[c.status]}>
+                {ST_SYM[c.status]} {c.check}
+                {c.why && <span className="text-zinc-400"> · {c.why}</span>}
+              </div>
+            ))}
+          </div>
+          <div className="mono text-zinc-500">
+            model {e.model} · path {e.path} · {e.latency_s} s · {e.created}
+          </div>
+          <button onClick={download} className="self-start px-2 py-1 rounded border border-zinc-300 hover:bg-zinc-50">
+            download record (JSON)
+          </button>
         </div>
       )}
     </div>
@@ -168,6 +240,7 @@ export function EvalTab() {
   const runs = ["dev", "train", "extra", "synthetic", "test"].filter((k) => d[k]);
   return (
     <div className="flex flex-col gap-4">
+      {d.ladder ? <Ladder l={d.ladder} /> : <div className="text-sm text-zinc-500">No ladder yet: uv run python -m helix_ai.eval.ladder</div>}
       {runs.length === 0 && <div className="text-sm text-zinc-500">No eval run yet: uv run python -m helix_ai.eval.run_eval --split dev</div>}
       {runs.map((k) => {
         const s = d[k].summary;
@@ -183,6 +256,8 @@ export function EvalTab() {
               <Metric label="Fully correct (judge = 2)" v={pct(s.correct_2)} />
               <Metric label="Must-not-say violations" v={String(s.must_not_violations)} good={s.must_not_violations === 0} />
               <Metric label="Source doc / page" v={`${pct(s.src_doc_accuracy)} / ${pct(s.src_page_accuracy)}`} />
+              {s.src_page_accuracy_ext && <Metric label="Source page incl. extra items" v={pct(s.src_page_accuracy_ext)} />}
+              <Metric label="Answered without LLM" v={s.no_llm_share == null ? "n/a" : `${Math.round(s.no_llm_share * 100)}%`} />
               <Metric label="Correctness (0–2)" v={String(s.correctness_mean ?? "n/a")} />
               <Metric label="Must-have recall" v={String(s.must_have_recall ?? "n/a")} />
               <Metric label="Latency p50 / p95" v={`${s.latency_p50_s ?? "–"} s / ${s.latency_p95_s ?? "–"} s`} />
@@ -252,6 +327,178 @@ export function Session({ feed, onSelect }: { feed: { ts: number; source: string
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const CFG_LABEL: Record<string, string> = {
+  fast_only: "8B only",
+  main_only: "70B only",
+  routed_no_templates: "routed 8B/70B",
+  routed: "routed + templates (current)",
+};
+
+function Ladder({ l }: { l: any }) {
+  const vs: any[] = l.versions || [];
+  const W = 760,
+    H = 220,
+    x0 = 40,
+    y0 = 20;
+  const x = (i: number) => x0 + (i * (W - x0 - 20)) / Math.max(1, vs.length - 1);
+  const y = (v: number) => y0 + (H - y0 - 40) * (1 - v / 2);
+  const pts = vs.map((v, i) => `${x(i)},${y(v.correctness_mean)}`).join(" ");
+  const cfg: any[] = l.configs || [];
+  const maxLat = Math.max(1, ...cfg.map((c) => c.latency_p95_s ?? 0));
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200 p-4 flex flex-col gap-4">
+      <div>
+        <div className="flex items-baseline gap-3">
+          <h3 className="font-semibold">Dev ladder: correctness per version</h3>
+          <span className="text-xs text-zinc-500">{l.note}</span>
+        </div>
+        <svg width={W} height={H} className="mt-2">
+          {[0, 0.5, 1, 1.5, 2].map((t) => (
+            <g key={t}>
+              <line x1={x0} x2={W - 10} y1={y(t)} y2={y(t)} stroke="#f4f4f5" />
+              <text x={x0 - 6} y={y(t) + 3} fontSize="10" textAnchor="end" fill="#71717a">
+                {t}
+              </text>
+            </g>
+          ))}
+          <polyline points={pts} fill="none" stroke="#f59e0b" strokeWidth={2} />
+          {vs.map((v, i) => (
+            <g key={v.run}>
+              <circle cx={x(i)} cy={y(v.correctness_mean)} r={4} fill={i === vs.length - 1 ? "#b45309" : "#f59e0b"}>
+                <title>{`${v.tag}\ncorrectness ${v.correctness_mean} · fully correct ${Math.round((v.correct_2 ?? 0) * 100)}% · p50 ${v.latency_p50_s}s`}</title>
+              </circle>
+              <text x={x(i)} y={y(v.correctness_mean) - 8} fontSize="9" textAnchor="middle" fill="#3f3f46">
+                {v.correctness_mean}
+              </text>
+              <text x={x(i)} y={H - 22} fontSize="9" textAnchor="middle" fill="#52525b">
+                {v.label}
+              </text>
+              <text x={x(i)} y={H - 10} fontSize="8" textAnchor="middle" fill="#a1a1aa">
+                {Math.round((v.correct_2 ?? 0) * 20)}/20
+              </text>
+            </g>
+          ))}
+        </svg>
+      </div>
+      {cfg.length > 0 && (
+        <div>
+          <h3 className="font-semibold">Latency by configuration (cache off)</h3>
+          <table className="text-xs mt-2">
+            <thead>
+              <tr className="text-left text-zinc-500">
+                <th className="pr-3">Config</th>
+                <th className="pr-3">n</th>
+                <th className="pr-3">outcome</th>
+                <th className="pr-3">no-LLM</th>
+                <th className="pr-3 w-[340px]">p50 ▮ / p95 ▯ (s)</th>
+                <th>run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cfg.map((c) => (
+                <tr key={c.config} className="border-t border-zinc-100">
+                  <td className="pr-3 py-1 font-medium">{CFG_LABEL[c.config] ?? c.config}</td>
+                  <td className="pr-3">{c.n}</td>
+                  <td className="pr-3">{Math.round(c.outcome_accuracy * 100)}%</td>
+                  <td className="pr-3">{c.no_llm_share == null ? "–" : `${Math.round(c.no_llm_share * 100)}%`}</td>
+                  <td className="pr-3">
+                    <div className="relative h-4 w-[320px]">
+                      <div className="absolute h-4 border border-zinc-400 rounded-sm" style={{ width: `${(c.latency_p95_s / maxLat) * 100}%` }} />
+                      <div className="absolute h-4 bg-amber-500 rounded-sm" style={{ width: `${Math.max(0.5, (c.latency_p50_s / maxLat) * 100)}%` }} />
+                      <span className="absolute left-full ml-2 whitespace-nowrap">
+                        {c.latency_p50_s} / {c.latency_p95_s}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="mono text-zinc-500">
+                    {c.run} · {c.splits}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const AUDIT_KIND: Record<string, string> = {
+  number_collision: "Same number, different items",
+  packing_unit: "Packing unit differs",
+  fr_info_change: "Possibly superseded FR Info",
+  numbering: "Mat.-Nr. vs Art.-Nr.",
+};
+const AUDIT_STYLE: Record<string, string> = {
+  "possible conflict, needs review": "bg-red-50 text-red-800 border-red-200",
+  "different numbering convention, needs review": "bg-sky-50 text-sky-800 border-sky-200",
+  "possibly superseded information, needs review": "bg-amber-50 text-amber-800 border-amber-200",
+};
+
+export function Auditor() {
+  const [d, setD] = useState<any>(null);
+  const [kind, setKind] = useState<string>("number_collision");
+  const [q, setQ] = useState("");
+  const [refs, setRefs] = useState<SourceRef[]>([]);
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    getJSON("/api/auditor").then(setD).catch(() => setD({ findings: [], counts: {} }));
+  }, []);
+  if (!d) return <div className="text-sm text-zinc-500">loading…</div>;
+  const shown = d.findings.filter((f: any) => f.kind === kind && (!q || JSON.stringify(f).toLowerCase().includes(q.toLowerCase())));
+  const openAll = (f: any, i: number) => {
+    setRefs(f.evidence.filter((e: any) => e.doc_id && e.page).map((e: any) => ({ doc_id: e.doc_id, page: e.page, quote: String(e.value).split(" ")[0], label: `${e.doc_title} p.${e.page} · ${e.label}` })));
+    setActive(i);
+  };
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <div className="flex flex-col gap-3">
+        <div className="bg-white rounded-lg border border-zinc-200 p-4">
+          <h3 className="font-semibold">Knowledge auditor</h3>
+          <p className="text-xs text-zinc-600 mt-1">{d.note}</p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            {Object.keys(AUDIT_KIND).map((k) => (
+              <button key={k} onClick={() => setKind(k)} className={`text-xs px-2 py-1 rounded border ${kind === k ? "bg-zinc-900 text-white border-zinc-900" : "border-zinc-300 hover:bg-zinc-50"}`}>
+                {AUDIT_KIND[k]} ({d.counts?.[k] ?? 0})
+              </button>
+            ))}
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="filter (item, number, document)…" className="text-xs border rounded px-2 py-1 flex-1 min-w-[160px]" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 max-h-[70vh] overflow-y-auto pr-1">
+          {shown.length === 0 && <div className="text-sm text-zinc-500">No findings of this kind.</div>}
+          {shown.slice(0, 200).map((f: any) => (
+            <div key={f.id} className="bg-white rounded-lg border border-zinc-200 p-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="mono text-[11px] text-zinc-400">{f.id}</span>
+                <span className={`text-[11px] px-2 py-0.5 rounded border ${AUDIT_STYLE[f.label] ?? "border-zinc-200"}`}>{f.label}</span>
+                <span className="text-[11px] text-zinc-400">{f.resolution}</span>
+              </div>
+              <div className="text-sm mt-1">{f.summary}</div>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {f.evidence.map((e: any, i: number) => (
+                  <button
+                    key={i}
+                    disabled={!e.doc_id}
+                    onClick={() => openAll(f, f.evidence.filter((x: any) => x.doc_id && x.page).indexOf(e))}
+                    className="text-[11px] px-2 py-0.5 rounded border border-zinc-300 bg-zinc-50 hover:bg-amber-50 text-left"
+                  >
+                    📄 {e.doc_title ?? "?"} p.{e.page ?? "–"} · {e.label}: <span className="mono font-medium">{String(e.value)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {shown.length > 200 && <div className="text-xs text-zinc-500">showing 200 of {shown.length}; use the filter</div>}
+        </div>
+      </div>
+      <div className="bg-white rounded-lg border border-zinc-200 shadow-sm h-[78vh] sticky top-4 overflow-hidden">
+        <SourceViewer refs={refs} active={active} setActive={setActive} />
+      </div>
     </div>
   );
 }

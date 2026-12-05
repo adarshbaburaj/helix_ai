@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ask, askMultimodal, AskResult } from "./api";
+import { ask, askMultimodal, AskResult, getJSON, setOffline } from "./api";
 import SourceViewer, { SourceRef } from "./components/SourceViewer";
 import VizPanel from "./components/Viz";
-import { AnswerCard, Copilot, EvalTab, Session, Trace } from "./components/Panels";
+import { AnswerCard, Auditor, Copilot, EvalTab, EvidenceRecord, Session, Trace } from "./components/Panels";
 
-const TABS = ["Ask", "Selection copilot", "Evaluation", "Glasses session"] as const;
+const TABS = ["Ask", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
 type Tab = (typeof TABS)[number];
 
 const EXAMPLES = [
@@ -26,6 +26,10 @@ export default function App() {
   const [refs, setRefs] = useState<SourceRef[]>([]);
   const [active, setActive] = useState(0);
   const [live, setLive] = useState(false);
+  const [offline, setOff] = useState(false);
+  useEffect(() => {
+    getJSON("/api/offline").then((d) => setOff(!!d.offline)).catch(() => {});
+  }, []);
   const [feed, setFeed] = useState<{ ts: number; source: string; result: AskResult }[]>([]);
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -173,7 +177,14 @@ export default function App() {
           <option value="fr">FR</option>
           <option value="it">IT</option>
         </select>
-        <span className={`text-xs flex items-center gap-1 ${live ? "text-emerald-400" : "text-zinc-500"}`}>● {live ? "glasses live" : "offline"}</span>
+        <button
+          onClick={async () => setOff((await setOffline(!offline)).offline)}
+          title="Offline: no LLM calls. Templates, registry lookups, photo label check and safety checks keep working; other questions are deferred."
+          className={`px-3 py-2 rounded text-sm ${offline ? "bg-red-700" : "bg-zinc-700 hover:bg-zinc-600"}`}
+        >
+          {offline ? "○ offline" : "● LLM online"}
+        </button>
+        <span className={`text-xs flex items-center gap-1 ${live ? "text-emerald-400" : "text-zinc-500"}`}>● {live ? "glasses live" : "glasses not connected"}</span>
       </header>
 
       <nav className="bg-white border-b border-zinc-200 px-5 flex gap-1">
@@ -207,18 +218,30 @@ export default function App() {
                   <div className="flex flex-col gap-4">
                     {res.image_url && <img src={res.image_url} className="max-h-48 self-start rounded border" alt="captured" />}
                     <AnswerCard r={res} onOpen={openSource} onAsk={run} />
-                    <VizPanel viz={res.viz} data={res.viz_data} onOpen={openSource} onPick={(s) => run(`${res.question} ${s}`)} />
+                    <VizPanel
+                      viz={res.viz}
+                      data={res.viz_data}
+                      onOpen={openSource}
+                      onPick={(s) => run(`${res.question} ${s}`)}
+                      onLabel={(t) => {
+                        const fd = new FormData();
+                        fd.append("label_text", t);
+                        runMultimodal(fd);
+                      }}
+                    />
                   </div>
                   <div className="bg-white rounded-lg border border-zinc-200 shadow-sm h-[78vh] sticky top-4 overflow-hidden">
                     <SourceViewer refs={refs} active={active} setActive={setActive} />
                   </div>
                 </div>
+                <EvidenceRecord r={res} />
                 <Trace r={res} />
               </>
             )}
           </div>
         )}
         {tab === "Selection copilot" && <Copilot onOpen={(s) => (openSource(s), setTab("Ask"))} />}
+        {tab === "Knowledge auditor" && <Auditor />}
         {tab === "Evaluation" && <EvalTab />}
         {tab === "Glasses session" && <Session feed={feed} onSelect={(r) => (show(r), setTab("Ask"))} />}
       </main>

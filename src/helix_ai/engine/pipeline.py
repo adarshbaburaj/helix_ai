@@ -4,6 +4,7 @@ route → System-0 facts → retrieval → Apertus answer (JSON contract) → ve
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -12,6 +13,8 @@ from .. import llm
 from ..config import settings
 from ..index import search as S
 from . import answer as A
+from . import cite as C
+from . import record as REC
 from . import facts as F
 from . import render as R
 from . import templates as TPL
@@ -25,6 +28,7 @@ NO_RETRIEVAL = {"predrill", "by_substrate", "policy:price", "policy:ean", "polic
                 "false_premise", "lookup_matno", "pullthrough"}
 ROUTING = os.environ.get("HELIX_ROUTING", "routed")  # routed | main_only | fast_only
 TEMPLATES = os.environ.get("HELIX_TEMPLATES", "1") != "0"  # deterministic answers for certain registry/policy intents
+CITE_DETERMINISTIC = os.environ.get("HELIX_CITE_DETERMINISTIC", "1") != "0"  # cite where the values were found
 
 
 _EID = re.compile(r"\s*\((?:siehe|see|vgl\.|cf\.|voir|vedi)?\s*\[?[re]\d+\]?(?:\s*(?:[/,;]|and|und|et|e)\s*\[?[re]\d+\]?)*\)"
@@ -64,12 +68,36 @@ def _translations(question: str, lang: str) -> list[str]:
         return []
 
 
-def _fallback_answer(fb: F.FactBook, lang: str) -> dict:
-    """No LLM available: state the verified facts verbatim (English) — never invent."""
-    lines = [f["text"] for f in fb.items if not f["text"].startswith(("Do not", "Never"))]
-    return {"outcome": fb.outcome or "no_answer", "answer": " ".join(lines) or "No answer could be generated.",
-            "claims": [{"text": f["text"], "evidence_id": f["id"], "quote": f["text"][:40]} for f in fb.items[:4]],
-            "follow_up_question": "", "confidence": "medium" if fb.items else "low", "_fallback": True}
+DEFERRED = {
+    "de": "Zurückgestellt: Diese Frage braucht eine Verbindung zum Sprachmodell (Apertus), die gerade nicht besteht. "
+          "Sie wurde vorgemerkt und wird beantwortet, sobald die Verbindung wieder steht.",
+    "en": "Deferred: this question needs a connection to the language model (Apertus), which is not available right now. "
+          "It has been queued and will be answered once the connection is back.",
+    "fr": "Reportée : cette question nécessite une connexion au modèle de langage (Apertus), indisponible pour le moment. "
+          "Elle a été mise en attente et recevra une réponse dès le rétablissement de la connexion.",
+    "it": "Rinviata: questa domanda richiede una connessione al modello linguistico (Apertus), al momento non disponibile. "
+          "È stata messa in coda e riceverà risposta appena la connessione sarà ripristinata.",
+}
+FACTS_ONLY = {"de": "Sprachmodell nicht erreichbar, geprüfte Fakten aus dem Register (Englisch):",
+              "en": "Language model not reachable; verified registry facts:",
+              "fr": "Modèle de langage indisponible ; faits vérifiés du registre (en anglais) :",
+              "it": "Modello linguistico non raggiungibile; fatti verificati del registro (in inglese):"}
+
+
+def _fallback_answer(fb: F.FactBook, lang: str, question: str = "") -> dict:
+    """No LLM available. Verified registry facts are stated verbatim (never paraphrased, never invented); a question
+    that needs the model is deferred and queued in data/deferred.jsonl."""
+    facts = [f for f in fb.items if f.get("kind") in ("registry", "table") and not f["text"].startswith(("Do not", "Never"))]
+    if facts:
+        return {"outcome": fb.outcome or "answer", "answer": FACTS_ONLY.get(lang, FACTS_ONLY["en"]) + " " + " ".join(f["text"] for f in facts),
+                "claims": [{"text": f["text"], "evidence_id": f["id"], "quote": f["text"][:40]} for f in facts[:4]],
+                "follow_up_question": "", "confidence": "medium", "_fallback": True}
+    if question:
+        q = settings.data_dir / "deferred.jsonl"
+        with q.open("a") as fh:
+            fh.write(json.dumps({"ts": time.time(), "question": question, "lang": lang}, ensure_ascii=False) + "\n")
+    return {"outcome": "no_answer", "answer": DEFERRED.get(lang, DEFERRED["en"]), "claims": [], "follow_up_question": "",
+            "confidence": "low", "_fallback": True, "_deferred": True}
 
 
 def _citations(claims: list[dict], fb: F.FactBook, pages: list[dict], lang: str, outcome: str) -> list[dict]:
@@ -146,6 +174,49 @@ def confirm_numbers(question: str, misread: list[dict], lang: str | None = None)
                     "misread": misread}, 0, v)
 
 
+def _deadline(link: dict) -> float | None:
+    """Hard cap on the slow main model; the 8B is fast."""
+    return time.monotonic() + settings.llm_main_timeout_s if link["model"] == settings.llm_name else None
+
+
+def chain_links(first_model: str) -> list[dict]:
+    """templates (handled before) → 70B → 8B → LLM_FALLBACK endpoint → evidence-only (handled by the caller).
+    A question routed to the 8B tries 8B → 70B first. The fallback endpoint must serve an Apertus model."""
+    order = [first_model] + [m for m in (settings.llm_name, settings.llm_fast_name) if m != first_model]
+    links = [{"model": m, "endpoint": "main", "kw": {}} for m in order]
+    if settings.llm_fallback_base_url:
+        links.append({"model": settings.llm_fallback_name, "endpoint": "fallback",
+                      "kw": {"base_url": settings.llm_fallback_base_url, "api_key": settings.llm_fallback_api_key}})
+    return links
+
+
+def generate_chain(question: str, lang: str, fb, pages: list[dict], first_model: str, trace: dict):
+    last: Exception | None = None
+    for link in chain_links(first_model):
+        if link["endpoint"] == "fallback" and "apertus" not in link["model"].lower():
+            trace["chain"].append({"model": link["model"], "endpoint": "fallback", "error": "refused: not an Apertus model"})
+            continue
+        try:
+            ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=link["model"], deadline=_deadline(link),
+                                  endpoint=link["kw"])
+            trace["chain"].append({"model": link["model"], "endpoint": link["endpoint"], "ok": True})
+            if trace["chain"][0].get("error", "").startswith("LLMTimeout"):
+                trace["timeout"] = trace["chain"][0]
+            return ans, res, link
+        except llm.LLMError as e:
+            trace["chain"].append({"model": link["model"], "endpoint": link["endpoint"],
+                                   "error": f"{type(e).__name__}: {str(e)[:160]}"})
+            last = e
+    raise last or llm.LLMError("no LLM link available")
+
+
+def _verify(ans: dict, fb, pages: list[dict], question: str, lang: str, ro) -> dict:
+    v = V.check(ans, fb.items, pages, question, lang, ro.intent)
+    if ro.intent == "compare":
+        v = V.compare_check(ans, v, ro.ent, fb.items)
+    return v
+
+
 def ask(question: str, lang: str | None = None, context: dict | None = None) -> dict:
     T: dict = {}
     t0 = time.perf_counter()
@@ -191,51 +262,40 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
 
     model = _pick_model(ro.intent, bool(fb.items))
     trace = {"route": ro.as_dict(), "facts": fb.items, "evidence": [{k: p[k] for k in ("id", "citation", "score", "doc_id", "page")} for p in pages],
-             "model": model, "llm_calls": []}
+             "model": model, "llm_calls": [], "chain": []}
     t3 = time.perf_counter()
     repairs = 0
-
-    def deadline_for(m: str) -> float | None:  # hard cap on the slow main model; the 8B is fast
-        return time.monotonic() + settings.llm_main_timeout_s if m == settings.llm_name else None
-
     try:
-        try:
-            ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=model, deadline=deadline_for(model))
-        except llm.LLMTimeout as e:  # 70B too slow → 8B; the verifier still checks it
-            trace["timeout"] = {"model": model, "error": str(e)[:200]}
-            model = settings.llm_fast_name
-            ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=model)
-        except llm.LLMError as e:
-            if model != settings.llm_name and e.status in (400, 404, 422):  # fast model not available → main
-                model = settings.llm_name
-                ans, res = A.generate(question, lang, fb.items, pages, fb.outcome, model=model, deadline=deadline_for(model))
-            else:
-                raise
-        trace["llm_calls"].append({"model": res.model, "latency_s": round(res.latency_s, 2), "cached": res.cached})
+        ans, res, link = generate_chain(question, lang, fb, pages, model, trace)
+        model = link["model"]
+        trace["llm_calls"].append({"model": res.model, "latency_s": round(res.latency_s, 2), "cached": res.cached,
+                                   "endpoint": link["endpoint"]})
         T["t_llm"] = time.perf_counter() - t3
         t4 = time.perf_counter()
-        v = V.check(ans, fb.items, pages, question, lang, ro.intent)
+        v = _verify(ans, fb, pages, question, lang, ro)
         V.log(question, v, "first")
         if not v["ok"]:
             repairs = 1
-            rmodel = settings.llm_name  # escalate repairs to the main model
+            # escalate repairs to the main model on the endpoint that answered (fallback endpoint repairs itself)
+            rlink = link if link["endpoint"] == "fallback" else {"model": settings.llm_name, "endpoint": "main", "kw": {}}
             try:
-                ans2, res2 = A.repair(question, lang, fb.items, pages, ans, v["violations"], fb.outcome, model=rmodel,
-                                      deadline=deadline_for(rmodel))
+                ans2, res2 = A.repair(question, lang, fb.items, pages, ans, v["violations"], fb.outcome, model=rlink["model"],
+                                      deadline=_deadline(rlink), endpoint=rlink["kw"])
                 trace["llm_calls"].append({"model": res2.model, "latency_s": round(res2.latency_s, 2), "cached": res2.cached,
-                                           "repair": True})
-                v2 = V.check(ans2, fb.items, pages, question, lang, ro.intent)
+                                           "repair": True, "endpoint": rlink["endpoint"]})
+                v2 = _verify(ans2, fb, pages, question, lang, ro)
                 V.log(question, v2, "repair")
                 if v2["ok"] or V.severity(v2) < V.severity(v):
                     ans, v = ans2, v2
-            except llm.LLMTimeout as e:  # keep the first answer, minus anything unsupported
-                trace["repair_timeout"] = str(e)[:200]
+            except llm.LLMError as e:  # keep the first answer, minus anything unsupported
+                trace["repair_error"] = str(e)[:200]
             if not v["ok"]:
                 ans = V.strip_offending(ans, v)
         T["t_verify"] = time.perf_counter() - t4
-    except llm.LLMError as e:
+    except llm.LLMError as e:  # every link failed: evidence only
         trace["llm_error"] = str(e)[:300]
-        ans = _fallback_answer(fb, lang)
+        ans = _fallback_answer(fb, lang, question)
+        model = "evidence-only"
         v = {"ok": True, "violations": [], "claims_kept": ans["claims"], "claims_dropped": []}
         T["t_llm"] = time.perf_counter() - t3
     return _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, repairs, v)
@@ -244,7 +304,12 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
 def _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, repairs, v) -> dict:
     ans["answer"] = strip_evidence_ids(ans.get("answer") or "")
     outcome = ans.get("outcome", "answer")
-    citations = _citations(v["claims_kept"], fb, pages, lang, outcome)
+    citations = []
+    if model != "template" and not ans.get("_fallback") and outcome == "answer" and CITE_DETERMINISTIC:
+        # LLM answers: cite where the answer's values were actually found, not the model's evidence pick
+        citations = C.assign(ans.get("answer", ""), v["claims_kept"], fb.items, pages, lang, question=question)
+    if not citations:
+        citations = _citations(v["claims_kept"], fb, pages, lang, outcome)
     # an omitted detail (coverage) lowers confidence to medium at most; unsupported content makes it low
     conf = _confidence(ro.intent, ans, V.severity(v) < 10 if "missing" in v else v["ok"], len(v["claims_dropped"]), top_score, fb)
     if conf == "high" and v.get("missing"):
@@ -257,7 +322,12 @@ def _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, 
     except Exception as e:  # noqa: BLE001
         vdata = {"error": repr(e)[:200]}
     T["t_total"] = time.perf_counter() - t0
+    try:
+        evrec = REC.build(question, ans, citations, v, model, trace, T, ro.intent, repairs)
+    except Exception as e:  # noqa: BLE001  (a record failure must never block the answer)
+        evrec = {"error": repr(e)[:200]}
     return {
+        "evidence_record": evrec,
         "question": question, "lang": lang, "outcome": outcome, "answer": ans.get("answer", ""),
         "text": text, "voice": R.voice_line(ans.get("answer", ""), lang), "citations": citations,
         "confidence": conf, "confidence_label": R.LABELS[lang][conf] if lang in R.LABELS else conf,
@@ -266,6 +336,7 @@ def _finish(question, lang, ro, fb, ans, pages, top_score, T, t0, model, trace, 
                                                  "entities": ro.ent, "model": model},
         "verify": {"ok": v["ok"], "violations": v["violations"], "claims_dropped": len(v["claims_dropped"]),
                    "repairs": repairs, "fallback": bool(ans.get("_fallback")), "template": bool(ans.get("_template")),
-                   "timeout": "timeout" in trace},
+                   "timeout": "timeout" in trace, "deferred": bool(ans.get("_deferred")),
+                   "chain": trace.get("chain") or []},
         "timings": {k: round(x, 3) for k, x in T.items()}, "trace": trace,
     }

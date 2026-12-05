@@ -326,6 +326,8 @@ def eval_latest() -> dict:
     out["ladder"] = json.loads(ld.read_text()) if ld.exists() else None
     ll = settings.outputs_dir / "ladder_levels.json"  # capability levels L0..L4 (+ L5 Reflex), eval/levels.py
     out["ladder_levels"] = json.loads(ll.read_text()) if ll.exists() else None
+    bf = settings.outputs_dir / "benchmark_final.json"  # L0 vs standard RAG vs helix, eval/benchmark_final.py
+    out["benchmark_final"] = json.loads(bf.read_text()) if bf.exists() else None
     vl = settings.outputs_dir / "verifier_log.jsonl"
     out["verifier_events"] = sum(1 for _ in vl.open()) if vl.exists() else 0
     return out

@@ -242,6 +242,7 @@ export function EvalTab() {
     <div className="flex flex-col gap-4">
       {d.ladder ? <Ladder l={d.ladder} /> : <div className="text-sm text-zinc-500">No ladder yet: uv run python -m helix_ai.eval.ladder</div>}
       {d.ladder_levels && <LevelLadder l={d.ladder_levels} />}
+      {d.benchmark_final && <BenchmarkFinal b={d.benchmark_final} />}
       {runs.length === 0 && <div className="text-sm text-zinc-500">No eval run yet: uv run python -m helix_ai.eval.run_eval --split dev</div>}
       {runs.map((k) => {
         const s = d[k].summary;
@@ -298,6 +299,74 @@ export function EvalTab() {
         );
       })}
       <div className="text-xs text-zinc-500">Verifier events logged: {d.verifier_events ?? 0} · prompt/config history entries: {d.history?.length ?? 0}</div>
+    </div>
+  );
+}
+
+// final benchmark (outputs/benchmark_final.json, eval/benchmark_final.py): sets never pooled, counts + Wilson 95 % CI
+function BenchmarkFinal({ b }: { b: any }) {
+  const sets = (b.sets ?? ["dev", "dbq"]).filter((k: string) => b.systems.some((x: any) => x[k]?.n));
+  const cell = (m: any) =>
+    m?.n ? (
+      <span title={m.ci95 ? `95% CI ${Math.round(m.ci95[0] * 100)}–${Math.round(m.ci95[1] * 100)}%` : ""}>
+        {m.k}/{m.n}
+      </span>
+    ) : (
+      "–"
+    );
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200 p-4">
+      <div className="flex items-baseline gap-3 mb-3">
+        <h3 className="font-semibold">Final benchmark</h3>
+        <span className="text-xs text-zinc-500 mono">
+          {b.generated} · judge {b.judge}
+        </span>
+        <span className="text-xs text-zinc-500">hover a count for its 95% interval; sets are never pooled</span>
+      </div>
+      {sets.map((k: string) => (
+        <table key={k} className="text-xs mb-4 w-full">
+          <thead>
+            <tr className="text-left text-zinc-500">
+              <th>{k}</th>
+              <th>hallucination</th>
+              <th>right outcome</th>
+              <th>fully correct</th>
+              <th>doc / page</th>
+              <th>p50 / p95 s</th>
+              <th>LLM calls / q</th>
+              <th>no LLM</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.systems
+              .filter((x: any) => x[k]?.n)
+              .map((x: any) => {
+                const m = x[k];
+                return (
+                  <tr key={x.system} className="border-t border-zinc-100">
+                    <td>{x.label}</td>
+                    <td>{cell(m.halluc)}</td>
+                    <td>{cell(m.outcome)}</td>
+                    <td>{cell(m.correct)}</td>
+                    <td>
+                      {cell(m.doc)} / {cell(m.page)}
+                    </td>
+                    <td>{x.kind === "fresh" ? `${m.p50_s ?? "–"} / ${m.p95_s ?? "–"}` : "–"}</td>
+                    <td>{m.llm_calls_per_q ?? "–"}</td>
+                    <td>{cell(m.no_llm)}</td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+      ))}
+      {b.systems
+        .filter((x: any) => x.kind === "planned")
+        .map((x: any) => (
+          <div key={x.system} className="text-xs text-zinc-500">
+            {x.label}: planned, not measured
+          </div>
+        ))}
     </div>
   );
 }

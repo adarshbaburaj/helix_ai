@@ -129,6 +129,13 @@ def memory_summary() -> dict:
     return AM.summary()
 
 
+@router.get("/samples")
+def samples() -> list[dict]:
+    """Sample questions for the chat: demo list + SFS practice set, read from the files at runtime."""
+    from ..field import answer_memory as AM
+    return AM.samples()
+
+
 @router.get("/memory/graph")
 def memory_graph() -> dict:
     from ..field import answer_memory as AM

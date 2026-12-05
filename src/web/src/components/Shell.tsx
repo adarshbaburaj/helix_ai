@@ -65,6 +65,8 @@ const KIND: Record<string, { c: string; r: number; label: string }> = {
   question: { c: "#fbbf24", r: 9, label: "question (answered once by the engine)" },
   reuse: { c: "#34d399", r: 6, label: "repeat question (answered from memory)" },
   person: { c: "#f472b6", r: 8, label: "person" },
+  warmup: { c: "#c084fc", r: 8, label: "warm-up (demo + SFS practice questions)" },
+  route: { c: "#2dd4bf", r: 7, label: "route the engine took" },
   product: { c: "#60a5fa", r: 6, label: "product" },
   topic: { c: "#93c5fd", r: 5, label: "substrate / membrane / system" },
   source: { c: "#e5e7eb", r: 5, label: "cited document page" },
@@ -159,8 +161,8 @@ export function MemoryGraph({ onClose }: { onClose: () => void }) {
         </div>
         <div className="grid grid-cols-6 gap-2 mb-3">
           {[
-            ["answers stored", s.answers],
-            ["answered from memory", s.reuses],
+            ["answers stored", `${s.answers ?? 0}${s.warmup_answers ? ` (${s.warmup_answers} warm-up)` : ""}`],
+            ["answered from memory", `${s.reuses ?? 0}${s.hit_rate != null ? ` · ${Math.round(s.hit_rate * 100)}% hits` : ""}`],
             ["seconds saved", s.seconds_saved],
             ["LLM calls saved", s.llm_calls_saved],
             ["tokens saved", s.tokens_saved?.toLocaleString?.()],
@@ -193,7 +195,7 @@ export function MemoryGraph({ onClose }: { onClose: () => void }) {
                   <g key={n.id} onMouseEnter={() => setHover(n)} onMouseLeave={() => setHover(null)} className="cursor-pointer">
                     {n.kind === "question" && n.uses > 0 && <circle cx={p.x} cy={p.y} r={r + 6} fill="none" stroke="#34d399" strokeOpacity=".5" className="ripple" style={{ transformOrigin: `${p.x}px ${p.y}px` }} />}
                     <circle cx={p.x} cy={p.y} r={r} fill={k.c} stroke="rgba(0,0,0,.35)" />
-                    {(n.kind === "model" || n.kind === "person" || n.kind === "product") && (
+                    {(n.kind === "model" || n.kind === "person" || n.kind === "warmup" || n.kind === "product" || n.kind === "route") && (
                       <text x={p.x + r + 4} y={p.y + 4} fontSize="11" fill="#fff" opacity=".85">
                         {n.label}
                       </text>
@@ -212,6 +214,10 @@ export function MemoryGraph({ onClose }: { onClose: () => void }) {
                   {hover.answer}
                   <div className="mt-1 text-white/50">
                     first answer {hover.t_s ?? "?"} s · {hover.llm_calls ?? "?"} LLM calls · {hover.tokens ?? "?"} tokens · reused {hover.uses}× · 👍 {hover.helpful} · 🤔 {hover.unclear} · ✗ {hover.wrong}
+                  </div>
+                  <div className="mt-1 text-white/50">
+                    {hover.lang?.toUpperCase()} · {hover.intent?.replace(/_/g, " ")} · confidence {hover.confidence}
+                    {hover.cites?.length ? ` · sources: ${hover.cites.join("; ")}` : ""}
                   </div>
                 </div>
               )}

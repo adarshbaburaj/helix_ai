@@ -1,0 +1,16 @@
+{
+  "_note": "Demo questions (configuration, not answers). The chat's 'Try' list and the memory warm-up read this file and the SFS practice set at runtime; every answer comes from the engine when asked.",
+  "questions": [
+    {"q": "What screwdriver speed do I use in timber?", "lang": "en"},
+    {"q": "Welche Drehzahl brauche ich in Holz?", "lang": "de"},
+    {"q": "Which TIA and sleeve do I need here?", "lang": "en"},
+    {"q": "Can I use the BS-6,1×300 on concrete?", "lang": "en"},
+    {"q": "Can I use the BS-6,1×300 on a glass roof?", "lang": "en"},
+    {"q": "What is the difference between isofast, isotak and isoweld?", "lang": "en"},
+    {"q": "Was ist das isoweld Magnetset?", "lang": "de"},
+    {"q": "How much does a box cost?", "lang": "en"},
+    {"q": "Which lengths does the RP75n come in?", "lang": "en"},
+    {"q": "Welche Tülle passt zu unserer Schraube?", "lang": "de"},
+    {"q": "Quelle vitesse de vissage pour la BS-6,1 dans le bois ?", "lang": "fr"}
+  ]
+}

@@ -236,7 +236,12 @@ def graph(sim_edge: float = 0.80) -> dict:
         qid = node(f"q{q['id']}", "question", q["question"], uses=q["uses"], helpful=q["helpful"], unclear=q["unclear"],
                    wrong=q["wrong"], t_s=q["t_s"], llm_calls=q["llm_calls"], tokens=(q["tokens_in"] or 0) + (q["tokens_out"] or 0),
                    answer=(res.get("answer") or "")[:280], lang=q["lang"], intent=sig.get("intent"))
-        edges.append({"s": node(f"p:{q['asked_by']}", "person", q["asked_by"]), "t": qid, "kind": "asked"})
+        who = q["asked_by"] or "anonymous"
+        edges.append({"s": node(f"p:{who}", "warmup" if who.startswith("warm-up") else "person", who), "t": qid, "kind": "asked"})
+        if sig.get("intent"):
+            edges.append({"s": qid, "t": node(f"i:{sig['intent']}", "route", f"route: {sig['intent'].replace('_', ' ')}"), "kind": "routed"})
+        nodes[qid]["cites"] = [f"{c.get('doc_title')} p. {c.get('page')}" for c in (res.get("citations") or [])[:3] if c.get("doc_title")]
+        nodes[qid]["confidence"] = res.get("confidence")
         m = q["model"] or "?"
         edges.append({"s": qid, "t": node(f"m:{m}", "model", {"apertus-v1-5-70b": "Apertus 70B", "apertus-v1-5-8b": "Apertus 8B"}.get(m, m)),
                       "kind": "answered by"})
@@ -274,7 +279,70 @@ def graph(sim_edge: float = 0.80) -> dict:
     for q in qa:
         edges.append({"s": "m:bge", "t": f"q{q['id']}", "kind": "indexed"})
     return {"nodes": list(nodes.values()), "edges": [e for e in edges if e["s"] in nodes and e["t"] in nodes],
-            "stats": {"answers": len(qa), "reuses": len(ru), "seconds_saved": round(saved_s, 1), "llm_calls_saved": int(calls),
+            "stats": {"answers": len(qa), "reuses": len(ru),
+                      "warmup_answers": sum(1 for q in qa if (q["asked_by"] or "").startswith("warm-up")),
+                      "hit_rate": round(len(ru) / (len(ru) + len(qa)), 2) if (ru or qa) else None, "seconds_saved": round(saved_s, 1), "llm_calls_saved": int(calls),
                       "tokens_saved": int(tok), "threshold": THRESHOLD,
                       "avg_reuse_s": round(sum(r["t_s"] or 0 for r in ru) / len(ru), 3) if ru else None,
                       "avg_original_s": round(sum(q["t_s"] or 0 for q in qa) / len(qa), 2) if qa else None}}
+
+
+# ---- samples + warm-up (questions from files at runtime; answers always from the engine)
+
+DEMO_FILE = settings.data_dir.parent / "docs" / "examples" / "demo_questions.json"
+
+
+def samples() -> list[dict]:
+    """Demo questions (docs/examples/demo_questions.json) + the SFS practice set (dev), read at runtime."""
+    out = []
+    try:
+        for x in json.loads(DEMO_FILE.read_text())["questions"]:
+            out.append({"q": x["q"], "lang": x.get("lang"), "source": "demo"})
+    except (OSError, ValueError, KeyError):
+        pass
+    try:
+        from ..eval.run_eval import load_split
+        for it in load_split("dev"):
+            out.append({"q": it["Question"], "lang": (it.get("Language") or "").lower() or None, "source": "SFS practice set",
+                        "id": it.get("ID")})
+    except Exception:  # noqa: BLE001
+        pass
+    seen = set()
+    return [x for x in out if not (x["q"] in seen or seen.add(x["q"]))]
+
+
+def warm(sources: tuple[str, ...] = ("demo", "SFS practice set")) -> list[dict]:
+    """Ask every sample once through the normal engine (no photo, no zone context) and store the verified LLM
+    answers, labelled 'warm-up'. Template answers are not stored (already instant)."""
+    from ..engine import pipeline
+    log = []
+    for x in samples():
+        if x["source"] not in sources:
+            continue
+        q = x["q"]
+        t0 = time.perf_counter()
+        lang = x.get("lang") if x.get("lang") in ("de", "en", "fr", "it") else None
+        try:
+            hit = lookup(q, lang) if lang else None
+            if hit:
+                log.append({"q": q, "status": "already in memory", "id": hit["id"]})
+                continue
+            with track() as u:
+                res = pipeline.ask(q, lang)
+            mid = store(q, res.get("lang") or lang or "en", res, f"warm-up ({x['source']})", round(time.perf_counter() - t0, 3), u)
+            log.append({"q": q, "status": "stored" if mid else f"not stored ({(res.get('route') or {}).get('model')})", "id": mid,
+                        "t_s": round(time.perf_counter() - t0, 2)})
+        except Exception as e:  # noqa: BLE001
+            log.append({"q": q, "status": f"error {e!r}"[:120]})
+    return log
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="team answer memory: warm-up with the demo questions + SFS practice set")
+    ap.add_argument("--warm", action="store_true")
+    a = ap.parse_args()
+    if a.warm:
+        for r in warm():
+            print(f"{r.get('t_s', 0):6.2f}s  {r['status']:28s} {r['q'][:80]}")
+        print(summary())

@@ -23,14 +23,7 @@ type Msg = {
 
 const STAGES_AUDIO = ["Transcribing", "Reading the label", "Checking the documents", "Verifying numbers"];
 const STAGES_TEXT = ["Checking the documents", "Verifying numbers"];
-const EXAMPLES = [
-  "What screwdriver speed do I use in timber?",
-  "Which TIA and sleeve do I need here?",
-  "Can I use the BS-6,1×300 on concrete?",
-  "Welche Tülle passt zu unserer Schraube?",
-  "Which lengths does the RP75n come in?",
-  "How much does a box cost?",
-];
+// sample questions come from docs/examples/demo_questions.json + the SFS practice set (GET /api/field/samples)
 
 const pathBadge = (r?: AskResult) => {
   if (!r) return null;
@@ -54,10 +47,10 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
     setLangRaw(l);
     localStorage.setItem("helix-lang", l);
   };
-  const [speakOn, setSpeakOnRaw] = useState(() => localStorage.getItem("helix-speak") !== "0");
+  const [speakOn, setSpeakOnRaw] = useState(() => localStorage.getItem("helix-speak-auto") === "1"); // default: silent, press listen to hear an answer
   const setSpeakOn = (v: boolean) => {
     setSpeakOnRaw(v);
-    localStorage.setItem("helix-speak", v ? "1" : "0");
+    localStorage.setItem("helix-speak-auto", v ? "1" : "0");
     if (!v) audioRef.current?.pause();
   };
   const [busy, setBusy] = useState(false);
@@ -67,12 +60,17 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
   const [speaking, setSpeaking] = useState<number | null>(null);
   const [stage, setStage] = useState(0);
   const [pendingImg, setPendingImg] = useState<File | null>(null);
+  const [samples, setSamples] = useState<{ q: string; source: string; lang?: string }[]>([]);
+  const [moreSamples, setMoreSamples] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const rec = useRecorder((blob) => send({ audio: blob }));
 
+  useEffect(() => {
+    getJSON("/api/field/samples").then(setSamples).catch(() => setSamples([]));
+  }, []);
   const loadProject = () => getJSON("/api/field/project").then(setProject).catch(() => {});
   useEffect(() => {
     loadProject();
@@ -223,7 +221,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
               <option className="text-zinc-900" value="it">Italiano</option>
             </select>
             <button onClick={() => setSpeakOn(!speakOn)} className={`glass rounded-full px-3 py-1.5 text-xs ${speakOn ? "text-amber-200" : "text-white/55"}`} title="read answers aloud automatically">
-              {speakOn ? "🔊 read aloud" : "🔇 silent"}
+              {speakOn ? "🔊 auto-read on" : "🔇 auto-read off"}
             </button>
           </>
         }
@@ -266,13 +264,22 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
           </div>
 
           <div className="glass rounded-[28px] p-4">
-            <div className="text-xs text-white/60 mb-2">Try</div>
+            <div className="text-xs text-white/60 mb-2 flex justify-between">
+              <span>Try</span>
+              <span className="text-white/40">from the demo list + SFS practice set</span>
+            </div>
             <div className="flex flex-col gap-1.5">
-              {EXAMPLES.map((e) => (
-                <button key={e} onClick={() => send({ text: e })} disabled={busy} className="text-left text-sm px-3 py-2 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 disabled:opacity-40">
-                  {e}
+              {(moreSamples ? samples : samples.filter((x) => x.source === "demo").slice(0, 6)).map((e) => (
+                <button key={e.q} onClick={() => send({ text: e.q })} disabled={busy} className="text-left text-sm px-3 py-2 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 disabled:opacity-40">
+                  {e.q}
+                  {e.source !== "demo" && <span className="ml-2 text-[10px] text-white/40">practice set</span>}
                 </button>
               ))}
+              {samples.length > 6 && (
+                <button onClick={() => setMoreSamples(!moreSamples)} className="text-xs text-white/55 hover:text-white mt-1">
+                  {moreSamples ? "show fewer" : `show all ${samples.length}`}
+                </button>
+              )}
             </div>
           </div>
         </div>

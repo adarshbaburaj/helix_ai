@@ -29,13 +29,13 @@ plain answers. So helix_ai is built **evidence-first**:
 Answers come back in the user's language with SFS-style citations (`Product Sheet BS-6,1 | EN | V3.01, p. 2`), a
 confidence level set by code, and a dashboard that shows the cited page with the row highlighted.
 
-**Results.** Dev (n = 20, judge v2): **17/20 fully correct** (mean 1.80 / 2), **18/20 right outcome**, **0 must-not-say
+**Results.** Dev (n = 20, judge v2; v3's language rule changes no dev verdict): **17/20 fully correct** (mean 1.80 / 2), **18/20 right outcome**, **0 must-not-say
 violations**, cited document and page right in 7/7 gold-source items (13/17 document, 11/17 page when the sources
 quoted in the reviewed extra answers are counted too). Held-out test (n = 5, run once): **5/5 right outcome**, 3/5 fully correct,
 0 must-not-say violations. On dev + synthetic (n = 65, cache off), **62 % of questions are answered without an LLM
 call**; p50 latency **0.02 s**, p95 **19.3 s** (was 13.7 s / 31.4 s before templates; §5). The knowledge auditor
 surfaces 249 places where the source documents disagree (§5.2). For contrast, Apertus-70B *without documents*
-puts an unsupported number or product code into 45 % of dev and 46 % of DBQ answers; the full pipeline into 0 % / 3 % (§5, ladder).
+hallucinates in 45 % of dev and 46 % of DBQ answers; the full pipeline in 0 % / 3 %, and gets the right outcome on 99 % of DBQ (§5, ladder).
 
 ## 2. Architecture
 
@@ -142,7 +142,7 @@ plain Python package, so it can also run as a Databricks job; the SQLite registr
 ## 5. Evaluation
 
 `eval/run_eval.py` reports outcome accuracy (answer / no answer / clarify), correctness 0–2 and must-have recall from
-the Apertus-70B judge (v2: a correct extra fact whose numbers and codes a code check finds in the cited pages or the registry does not lower the score); must-not-say violations; source document and page accuracy (fuzzy title match ≥ 85 against the
+the Apertus-70B judge (v2: a correct extra fact whose numbers and codes a code check finds in the cited pages or the registry does not lower the score; v3 adds, in code, the SFS requirement to answer in the user's language: an answer in another language gets at most 1); must-not-say violations; source document and page accuracy (fuzzy title match ≥ 85 against the
 gold "Source of truth"); latency; verifier activity. With n ≤ 20, every rate carries a Wilson 95 % interval.
 
 | Split (file) | n | Outcome acc. | Fully correct | Mean corr. | Must-have | Must-not viol. | Src doc | Src page | No-LLM | p50 / p95 s |
@@ -186,27 +186,34 @@ number, 7-digit number or product code that is not in the question and not in it
 anywhere in the documents or the registry), or it says a must-not-say fact.
 
 Accuracy only; latency is measured separately (table above), because the ladder ran with LLM cache reads on.
-Judge v2 for every row. L4 is the code after the fixes below; L3 was not rerun (code before those fixes).
-Cells: fully correct / hallucination / right outcome / right doc + page.
+L3 and L4 run on the same code (f584cf8, after the fixes below); judge v3 for every row.
+Cells: **hallucination (code-only part) / right outcome** / fully correct / right doc + page.
+*Hallucination* = the code check finds a number or product code that is in neither the question nor the cited
+evidence (L0: nowhere in the documents or the registry) or a forbidden term, or the judge flags a must-not-say
+statement; the bracket is the code check alone. *Right outcome* (answer / no answer / ask back) is counted by code
+against the label for all DBQ items and 10 of 20 dev items; for the other 10 dev items the judge decides.
+*Fully correct* = judge score 2.
 
 | Level | dev (n = 20) | DBQ (n = 151) |
 |---|---|---|
-| L0 70B, no documents | 15 % / 45 % / 35 % / 0 % | 17 % / 46 % / 46 % / 0 % |
-| L1 BM25 top-5 + simple prompt | 55 % / 30 % / 60 % / 14 % | 63 % / 17 % / 82 % / 19 % |
-| L2 hybrid + reranker | 55 % / 30 % / 75 % / 43 % | 66 % / 30 % / 81 % / 50 % |
-| L3 + registry, router, templates | 80 % / 20 % / 90 % / 100 % | 83 % / 12 % / 86 % / 92 % |
-| **L4 full pipeline (submitted)** | **80 % / 0 % / 95 % / 100 %** | **87 % / 3 % / 99 % / 93 %** |
+| L0 70B, no documents | **45 % (5 %) / 35 %** / 15 % / 0 % | **46 % (20 %) / 46 %** / 17 % / 0 % |
+| L1 BM25 top-5 + simple prompt | **30 % (15 %) / 60 %** / 55 % / 14 % | **17 % (11 %) / 82 %** / 59 % / 19 % |
+| L2 hybrid + reranker | **30 % (25 %) / 75 %** / 55 % / 43 % | **30 % (23 %) / 81 %** / 62 % / 50 % |
+| L3 + registry, router, templates (no verifier) | **20 % (20 %) / 90 %** / 75 % / 100 % | **9 % (7 %) / 96 %** / 84 % / 96 % |
+| **L4 full pipeline (submitted)** | **0 % (0 %) / 95 %** / 80 % / 100 % | **3 % (1 %) / 99 %** / 87 % / 94 % |
 | L5 + Reflex | `TODO` (Reflex not wired in) | |
 
-Each step cuts hallucination, from about 45 % without documents to 0–3 % with the full pipeline. A first run had L4
-below L2 on DBQ. All 42 items where L2 was right and L4 was not were checked by hand (`outputs/dbq_l2_vs_l4.md`):
-25 were judge errors (correct extra facts docked), 14 came from one false template sentence ("nearest documented
-length"), 2 were needless refusals ("lieferbar" read as a stock question) and 1 was a wrong number on the LLM path.
-The audit also found a registry error: `*` in a product table was read as "discontinued", but in that sheet it means
-"with hexagon inner shaft". We fixed the judge (v2, `docs/prompt_changelog.json`), the four engine defects and the
-registry, rebuilt the one benchmark question that depended on the registry error, and re-judged every level
-(`outputs/ladder_rejudge.md`). On 10 verdicts checked by hand, judge v1 agreed 2 times and v2 5 times; v2 is
-too lenient where an answer is in the wrong language.
+Each step cuts hallucination, from about 45 % without documents to 0–3 % with the full pipeline; the verifier
+(L3 → L4) removes the rest of the unsupported numbers. A first run had L4 below L2 on DBQ. All 42 items where L2 was
+right and L4 was not were checked by hand (`outputs/dbq_l2_vs_l4.md`): 25 were judge errors (correct extra facts
+docked), 14 came from one false template sentence ("nearest documented length"), 2 were needless refusals
+("lieferbar" read as a stock question) and 1 was a wrong number on the LLM path. The audit also found a registry
+error: `*` in a product table was read as "discontinued", but in that sheet it means "with hexagon inner shaft".
+We fixed the judge (`docs/prompt_changelog.json`), the engine defects and the registry, rebuilt the one benchmark
+question that depended on the registry error, and re-judged every level (`outputs/ladder_rejudge*.md`).
+**Judge agreement with 10 verdicts checked by hand: v1 2/10, v2 5/10, v3 6/10.** The remaining disagreements:
+the judge misses a false "nearest length" sentence (2, since fixed in the engine), is lenient on one wrong
+material number (1 instead of 0), and one item had a wrong gold answer.
 
 **Reflex router (experiment, not wired in).** A small pre-retrieval classifier distilled from Apertus labels:
 frozen BGE-M3 encoder plus one logistic-regression head and one fitted temperature per decision (intent,

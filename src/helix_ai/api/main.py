@@ -357,6 +357,28 @@ def feedback(body: FeedbackIn) -> dict:
     return {"ok": True}
 
 
+# Live view from the glasses: the phone posts small JPEG frames (~3/s); only the latest is kept, in
+# memory, never written to disk. Dashboards are told a new frame exists and fetch it.
+_FRAME: dict = {"jpeg": None, "ts": 0.0, "n": 0}
+
+
+@app.post("/api/glasses/frame")
+async def glasses_frame(image: UploadFile = File(...)) -> dict:
+    data = await image.read()
+    if not data or len(data) > 2_000_000:
+        raise HTTPException(400, "empty or oversized frame")
+    _FRAME.update(jpeg=data, ts=time.time(), n=_FRAME["n"] + 1)
+    await hub.broadcast({"type": "frame", "ts": _FRAME["ts"], "n": _FRAME["n"]})
+    return {"ok": True, "n": _FRAME["n"]}
+
+
+@app.get("/api/glasses/frame.jpg")
+def glasses_frame_jpg():
+    if not _FRAME["jpeg"]:
+        raise HTTPException(404, "no frame from the glasses yet")
+    return Response(_FRAME["jpeg"], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 @app.websocket("/ws/session")
 async def ws_session(ws: WebSocket) -> None:
     await ws.accept()

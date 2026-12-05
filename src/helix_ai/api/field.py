@@ -49,6 +49,8 @@ async def _startup() -> None:
     loop.run_in_executor(None, FC.ocr.available)  # load the OCR models
     from ..field import stt_local
     loop.run_in_executor(None, stt_local.warm)  # load Whisper small
+    from ..field import answer_memory as AM
+    loop.run_in_executor(None, AM.warmup)  # load BGE-M3 so the first memory lookup is not a 9 s cold start
 
 
 def _clean_capture(c: dict | None) -> dict | None:
@@ -90,8 +92,17 @@ async def capture(image: UploadFile | None = File(None), label_text: str | None 
     loop = asyncio.get_running_loop()
     c = await loop.run_in_executor(None, lambda: FC.capture(data, source, label_text))
     out = _clean_capture(c)
-    await _hub().broadcast({"type": "field_capture", "ts": time.time(), "capture": out})
+    await _hub().broadcast({"type": "field_capture", "ts": time.time(), "source": source, "capture": out})
     return out
+
+
+_RECENT: list[dict] = []  # last turns (any source) so the glasses app can speak answers asked on the dashboard
+
+
+@router.get("/recent")
+def recent(after: int = 0) -> dict:
+    """Turns newer than `after` (turn id): id, source, spoken line, language. Polled by the glasses app."""
+    return {"turns": [t for t in _RECENT if t["turn_id"] > after], "last": _RECENT[-1]["turn_id"] if _RECENT else 0}
 
 
 @router.post("/turn")
@@ -113,6 +124,9 @@ async def turn(text: str | None = Form(None), lang: str | None = Form(None), aud
     out["result"] = _public(out["result"])
     out["capture"] = _clean_capture(cap)
     out["timings"]["t_request_s"] = round(time.perf_counter() - t0, 3)
+    _RECENT.append({"turn_id": out["turn_id"], "source": source, "voice": out["result"].get("voice") or out["result"].get("answer", ""),
+                    "lang": out.get("lang"), "question": out.get("question"), "ts": time.time()})
+    del _RECENT[:-30]
     await _hub().broadcast({"type": "field", "ts": time.time(), "source": source, **out})
     return out
 

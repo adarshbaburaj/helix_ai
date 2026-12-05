@@ -116,6 +116,14 @@ def _vec(question: str) -> np.ndarray:
     return S.query_vectors([question])[0].astype(np.float32)
 
 
+def warmup() -> None:
+    try:
+        _vec("warm-up")
+        signature("warm-up")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def eligible(res: dict) -> bool:
     v = res.get("verify") or {}
     return (res.get("route", {}).get("model") not in (None, "template", "evidence-only") and v.get("ok", False)
@@ -123,7 +131,7 @@ def eligible(res: dict) -> bool:
             and res.get("outcome") in ("answer", "no_answer") and bool((res.get("answer") or "").strip()))
 
 
-def lookup(question: str, lang: str) -> dict | None:
+def lookup(question: str, lang: str, count: bool = True) -> dict | None:
     """Best stored answer for this question, or None. Returns {'id', 'similarity', 'result', ...}."""
     t0 = time.perf_counter()
     sig = json.dumps(signature(question), sort_keys=True)
@@ -142,8 +150,9 @@ def lookup(question: str, lang: str) -> dict | None:
     if best is None or sim < THRESHOLD:
         return None
     with _lock:
-        _db().execute("UPDATE qa SET uses=uses+1, last_used=? WHERE id=?", (time.time(), best["id"]))
-        _db().commit()
+        if count:
+            _db().execute("UPDATE qa SET uses=uses+1, last_used=? WHERE id=?", (time.time(), best["id"]))
+            _db().commit()
         fu = [dict(x) for x in _db().execute("SELECT question, answer, asked_by FROM followup WHERE qa_id=? ORDER BY ts",
                                              (best["id"],)).fetchall()]
     return {"id": best["id"], "similarity": round(sim, 3), "result": json.loads(best["result"]), "asked_by": best["asked_by"],
@@ -283,8 +292,13 @@ def graph(sim_edge: float = 0.80) -> dict:
                       "warmup_answers": sum(1 for q in qa if (q["asked_by"] or "").startswith("warm-up")),
                       "hit_rate": round(len(ru) / (len(ru) + len(qa)), 2) if (ru or qa) else None, "seconds_saved": round(saved_s, 1), "llm_calls_saved": int(calls),
                       "tokens_saved": int(tok), "threshold": THRESHOLD,
-                      "avg_reuse_s": round(sum(r["t_s"] or 0 for r in ru) / len(ru), 3) if ru else None,
-                      "avg_original_s": round(sum(q["t_s"] or 0 for q in qa) / len(qa), 2) if qa else None}}
+                      "avg_reuse_s": _median([r["t_s"] for r in ru], 3),  # medians: one cold start must not dominate
+                      "avg_original_s": _median([q["t_s"] for q in qa], 2)}}
+
+
+def _median(xs: list, nd: int):
+    xs = sorted(x for x in xs if x is not None)
+    return round(xs[len(xs) // 2], nd) if xs else None
 
 
 # ---- samples + warm-up (questions from files at runtime; answers always from the engine)
@@ -311,19 +325,34 @@ def samples() -> list[dict]:
     return [x for x in out if not (x["q"] in seen or seen.add(x["q"]))]
 
 
+def dbq_llm_samples() -> list[dict]:
+    """DBQ questions that need the LLM (open questions, comparisons, install, pre-drilling); templates are instant."""
+    from ..engine.router import route
+    try:
+        from ..eval import dbq as DBQ
+        items = DBQ.load()
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for it in items:
+        if route(it["Question"]).intent in ("open_question", "compare", "install", "predrill", "same_material", "combinations"):
+            out.append({"q": it["Question"], "lang": (it.get("Language") or "").lower() or None, "source": "DBQ", "id": it["ID"]})
+    return out
+
+
 def warm(sources: tuple[str, ...] = ("demo", "SFS practice set")) -> list[dict]:
     """Ask every sample once through the normal engine (no photo, no zone context) and store the verified LLM
     answers, labelled 'warm-up'. Template answers are not stored (already instant)."""
     from ..engine import pipeline
     log = []
-    for x in samples():
+    for x in samples() + (dbq_llm_samples() if "DBQ" in sources else []):
         if x["source"] not in sources:
             continue
         q = x["q"]
         t0 = time.perf_counter()
         lang = x.get("lang") if x.get("lang") in ("de", "en", "fr", "it") else None
         try:
-            hit = lookup(q, lang) if lang else None
+            hit = lookup(q, lang, count=False) if lang else None
             if hit:
                 log.append({"q": q, "status": "already in memory", "id": hit["id"]})
                 continue
@@ -341,8 +370,9 @@ if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser(description="team answer memory: warm-up with the demo questions + SFS practice set")
     ap.add_argument("--warm", action="store_true")
+    ap.add_argument("--dbq", action="store_true", help="also the DBQ questions that need the LLM")
     a = ap.parse_args()
     if a.warm:
-        for r in warm():
+        for r in warm(("demo", "SFS practice set", "DBQ") if a.dbq else ("demo", "SFS practice set")):
             print(f"{r.get('t_s', 0):6.2f}s  {r['status']:28s} {r['q'][:80]}")
         print(summary())

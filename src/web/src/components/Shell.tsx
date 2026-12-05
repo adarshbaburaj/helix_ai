@@ -166,7 +166,7 @@ export function MemoryGraph({ onClose }: { onClose: () => void }) {
             ["seconds saved", s.seconds_saved],
             ["LLM calls saved", s.llm_calls_saved],
             ["tokens saved", s.tokens_saved?.toLocaleString?.()],
-            ["memory vs engine", s.avg_reuse_s != null ? `${s.avg_reuse_s} s vs ${s.avg_original_s} s` : "–"],
+            ["median: memory vs engine", s.avg_reuse_s != null ? `${s.avg_reuse_s} s vs ${s.avg_original_s} s` : "–"],
           ].map(([k, v]) => (
             <div key={k as string} className="rounded-2xl bg-white/8 border border-white/10 p-3">
               <div className="text-[11px] text-white/55">{k}</div>

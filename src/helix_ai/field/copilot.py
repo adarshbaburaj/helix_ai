@@ -131,7 +131,9 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
         if EL.enabled():  # ElevenLabs Scribe first (codes from the registry as keyterms); local Whisper on any failure
             extra = [p.get("item") or p.get("code") for p in m.confirmed_history()[:3]]
             transcript = EL.transcribe(audio, audio_name, lang, extra_terms=[x for x in extra if x])
-            if not transcript.get("text"):
+            if not transcript.get("text") and not transcript.get("error"):
+                raise ValueError("no speech heard: hold the button (or space) and speak, then release")
+            if not transcript.get("text"):  # ElevenLabs failed (network / key / timeout): local Whisper instead
                 transcript = {**stt_local.transcribe(audio, lang), "elevenlabs_error": transcript.get("error")}
             elif not lang:
                 # priority languages: English and (Swiss) German. Swiss German speech is often detected as another

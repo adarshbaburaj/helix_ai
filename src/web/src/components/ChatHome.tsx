@@ -63,6 +63,8 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
   const [samples, setSamples] = useState<{ q: string; source: string; lang?: string }[]>([]);
   const [moreSamples, setMoreSamples] = useState(false);
   const [clips, setClips] = useState<Record<string, string>>({});
+  const [frame, setFrame] = useState<{ ts: number; n: number } | null>(null);
+  const [now, setNow] = useState(Date.now() / 1000);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -73,12 +75,37 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
     getJSON("/api/field/samples").then(setSamples).catch(() => setSamples([]));
     getJSON("/api/field/clips").then(setClips).catch(() => setClips({}));
   }, []);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const useGlassesView = async () => {
+    const r = await fetch(`/api/glasses/frame.jpg?n=${frame?.n ?? 0}`, { cache: "no-store" });
+    if (!r.ok) return;
+    const fd = new FormData();
+    fd.append("image", await r.blob(), "glasses.jpg");
+    fd.append("source", "glasses");
+    await fetch("/api/field/capture", { method: "POST", body: fd });
+  };
   const loadProject = () => getJSON("/api/field/project").then(setProject).catch(() => {});
   useEffect(() => {
     loadProject();
     const h = (e: any) => {
       const m = e.detail;
+      if (m?.type === "frame") return setFrame({ ts: m.ts, n: m.n });
       if (m?.type === "field_capture" || m?.type === "field") loadProject();
+      // photos and questions from the glasses (or the phone page) appear in this conversation as they happen
+      if (m?.type === "field_capture" && m.source && m.source !== "dashboard") {
+        setLastCap(m.capture);
+        setMsgs((ms) => [...ms, { id: _id++, role: "user", capture: m.capture, text: "📷 photo from the glasses" }]);
+      }
+      if (m?.type === "field" && m.source && m.source !== "dashboard") {
+        setMsgs((ms) => [
+          ...ms,
+          { id: _id++, role: "user", text: `${m.source === "glasses" ? "👓 " : ""}${m.question}`, voice: !!m.transcript, capture: m.capture || undefined },
+          { id: _id++, role: "assistant", res: m.result, turn: m },
+        ]);
+      }
     };
     window.addEventListener("helix-ws", h);
     return () => window.removeEventListener("helix-ws", h);
@@ -103,7 +130,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
     const down = (e: KeyboardEvent) => {
       const el = e.target as HTMLInputElement;
       const typing = (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") && !!el.value; // space in an empty box = talk
-      if (e.code === "Space" && !e.repeat && !typing && el?.tagName !== "SELECT" && !rec.recording && !rec.arming && !busy) {
+      if (e.code === "Space" && !e.repeat && !typing && el?.tagName !== "SELECT" && !rec.recording && !rec.arming) {
         e.preventDefault();
         rec.start();
       }
@@ -163,7 +190,17 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
       fd.append("user", userName() || "anonymous");
       fd.append("speak", speakOn ? "true" : "false");
       const r = await fetch("/api/field/turn", { method: "POST", body: fd });
-      if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+      if (!r.ok) {
+        const t = await r.text();
+        const detail = (() => {
+          try {
+            return JSON.parse(t).detail;
+          } catch {
+            return t;
+          }
+        })();
+        throw new Error(/no speech heard|no question/.test(detail) ? "I didn't catch that. Hold space (or the mic) and speak, then release." : `${r.status} ${detail}`);
+      }
       const j = await r.json();
       const ms = performance.now() - t0;
       if (j.capture) setLastCap(j.capture);
@@ -254,6 +291,17 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
             <div className="text-[11px] text-white/45 mt-3">"which / fits / here" questions use the active zone; the answer says so.</div>
           </div>
 
+          {frame && (
+            <div className="glass rounded-[28px] p-3">
+              <div className="text-xs px-2 pb-2 flex items-center gap-2">
+                <span className={now - frame.ts < 3 ? "text-emerald-300" : "text-white/50"}>● {now - frame.ts < 3 ? "glasses live" : `glasses: last frame ${Math.round(now - frame.ts)} s ago`}</span>
+              </div>
+              <img src={`/api/glasses/frame.jpg?n=${frame.n}`} className="w-full rounded-2xl bg-black" alt="live view from the glasses" />
+              <button onClick={useGlassesView} className="mt-2 w-full text-sm py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10">
+                📷 use this view (read the label)
+              </button>
+            </div>
+          )}
           {lastCap?.image_url && (
             <div className="glass rounded-[28px] p-3">
               <div className="text-xs text-white/60 px-2 pb-2">Last photo</div>
@@ -272,7 +320,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
             </div>
             <div className="flex flex-col gap-1.5">
               {(moreSamples ? samples : samples.filter((x) => x.source === "demo").slice(0, 6)).map((e) => (
-                <button key={e.q} onClick={() => send({ text: e.q })} disabled={busy} className="text-left text-sm px-3 py-2 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 disabled:opacity-40">
+                <button key={e.q} onClick={() => send({ text: e.q })} className="text-left text-sm px-3 py-2 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 disabled:opacity-40">
                   {e.q}
                   {e.source !== "demo" && <span className="ml-2 text-[10px] text-white/40">practice set</span>}
                 </button>
@@ -366,7 +414,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                   </button>
                 )}
                 {q.trim() && !rec.recording ? (
-                  <button disabled={busy} className="w-11 h-11 rounded-full bg-white text-zinc-900 flex items-center justify-center disabled:opacity-40" title="send">
+                  <button className="w-11 h-11 rounded-full bg-white text-zinc-900 flex items-center justify-center" title="send">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
                       <path d="M5 12h14M13 6l6 6-6 6" />
                     </svg>
@@ -374,7 +422,6 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                 ) : (
                   <button
                     type="button"
-                    disabled={busy}
                     onClick={() => (rec.recording ? rec.stop() : rec.start())}
                     className={`relative w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-40 ${rec.recording ? "bg-amber-300 text-zinc-900" : "hover:bg-white/10"}`}
                     title={rec.recording ? "send" : "talk (or hold space)"}
@@ -437,7 +484,7 @@ function UserBubble({ m }: { m: Msg }) {
 function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk, clips }: { m: Msg; speaking: boolean; stage?: string; onPlay: () => void; onSources: (i: number) => void; onOpen: (s: SourceRef) => void; onAsk: (t: string) => void; clips: Record<string, string> }) {
   const [showViz, setShowViz] = useState(true);
   const r = m.res;
-  if (m.error) return <div className="glass rounded-[26px] px-5 py-4 max-w-[85%] text-red-200 fade-up">Something went wrong: {m.error}</div>;
+  if (m.error) return <div className="glass rounded-[26px] px-5 py-4 max-w-[85%] text-amber-100 fade-up">{m.error.startsWith("I didn't") ? m.error : `Something went wrong: ${m.error}`}</div>;
   if (!r)
     return (
       <div className="glass rounded-[26px] px-5 py-4 max-w-[85%] flex items-center gap-3 fade-up">

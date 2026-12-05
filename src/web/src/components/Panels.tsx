@@ -241,6 +241,7 @@ export function EvalTab() {
   return (
     <div className="flex flex-col gap-4">
       {d.ladder ? <Ladder l={d.ladder} /> : <div className="text-sm text-zinc-500">No ladder yet: uv run python -m helix_ai.eval.ladder</div>}
+      {d.ladder_levels && <LevelLadder l={d.ladder_levels} />}
       {runs.length === 0 && <div className="text-sm text-zinc-500">No eval run yet: uv run python -m helix_ai.eval.run_eval --split dev</div>}
       {runs.map((k) => {
         const s = d[k].summary;
@@ -337,6 +338,146 @@ const CFG_LABEL: Record<string, string> = {
   routed_no_templates: "routed 8B/70B",
   routed: "routed + templates (current)",
 };
+
+// capability ladder (outputs/ladder_levels.json): categorical slots 1-4 of the validated reference palette, fixed order
+const LEVEL_METRICS: { key: string; label: string; color: string }[] = [
+  { key: "correct", label: "fully correct", color: "#257de0" },
+  { key: "halluc", label: "hallucination", color: "#f47230" },
+  { key: "behaviour", label: "right outcome", color: "#00b894" },
+  { key: "source", label: "right source", color: "#f2a600" },
+];
+
+function LevelSet({ name, s, levels, names }: { name: string; s: any; levels: string[]; names: Record<string, string> }) {
+  const W = 720,
+    H = 200,
+    x0 = 36,
+    y0 = 12,
+    yb = H - 34;
+  const gw = (W - x0 - 10) / Math.max(1, levels.length);
+  const bw = Math.min(16, (gw - 16) / LEVEL_METRICS.length - 2);
+  const y = (v: number) => yb - (yb - y0) * v;
+  const lat: (number | null)[] = s.p50_s || [];
+  const maxLat = Math.max(1, ...lat.map((v) => v ?? 0));
+  const n: number[] = s.n || [];
+  return (
+    <div>
+      <div className="text-sm font-medium">
+        {name} <span className="text-xs text-zinc-500">n per level: {n.join(" / ") || "?"}</span>
+      </div>
+      <svg width={W} height={H} role="img" aria-label={`${name}: metrics per level`}>
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+          <g key={t}>
+            <line x1={x0} x2={W - 10} y1={y(t)} y2={y(t)} stroke="#f4f4f5" />
+            <text x={x0 - 6} y={y(t) + 3} fontSize="10" textAnchor="end" fill="#666666">
+              {Math.round(t * 100)}%
+            </text>
+          </g>
+        ))}
+        <line x1={x0} x2={W - 10} y1={yb} y2={yb} stroke="#d4d4d8" />
+        {levels.map((lv, i) => {
+          const gx = x0 + i * gw + (gw - LEVEL_METRICS.length * (bw + 2)) / 2;
+          return (
+            <g key={lv}>
+              {LEVEL_METRICS.map((m, j) => {
+                const v = s[m.key]?.[i];
+                if (v == null) return null;
+                const h = Math.max(1, yb - y(v));
+                return (
+                  <g key={m.key}>
+                    <rect x={gx + j * (bw + 2) - 1} y={y0} width={bw + 2} height={yb - y0} fill="transparent">
+                      <title>{`${lv} ${names[lv] ?? ""}\n${m.label}: ${Math.round(v * 100)}%`}</title>
+                    </rect>
+                    <path
+                      d={`M${gx + j * (bw + 2)},${yb} v${-(h - Math.min(4, h))} q0,-${Math.min(4, h)} ${Math.min(4, bw / 2)},-${Math.min(4, h)} h${bw - 2 * Math.min(4, bw / 2)} q${Math.min(4, bw / 2)},0 ${Math.min(4, bw / 2)},${Math.min(4, h)} V${yb} Z`}
+                      fill={m.color}
+                      pointerEvents="none"
+                    />
+                  </g>
+                );
+              })}
+              <text x={x0 + i * gw + gw / 2} y={yb + 14} fontSize="10" textAnchor="middle" fill="#191919">
+                {lv}
+              </text>
+              <text x={x0 + i * gw + gw / 2} y={yb + 26} fontSize="8" textAnchor="middle" fill="#666666">
+                {(names[lv] ?? "").slice(0, 28)}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="text-xs text-zinc-500 mt-1">Median latency per level (s)</div>
+      <div className="flex flex-col gap-0.5 mt-1">
+        {levels.map((lv, i) => (
+          <div key={lv} className="flex items-center gap-2 text-xs" title={`${lv}: p50 ${lat[i] ?? "–"} s, p95 ${s.p95_s?.[i] ?? "–"} s`}>
+            <span className="w-6">{lv}</span>
+            <div className="h-3 bg-zinc-400 rounded-r" style={{ width: `${Math.max(0.5, ((lat[i] ?? 0) / maxLat) * 420)}px` }} />
+            <span className="text-zinc-600">{lat[i] ?? "–"}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LevelLadder({ l }: { l: any }) {
+  const levels: string[] = l.levels || [];
+  const names: Record<string, string> = l.level_names || {};
+  const sets = Object.entries(l.sets || {}) as [string, any][];
+  return (
+    <div className="bg-white rounded-lg border border-zinc-200 p-4 flex flex-col gap-4">
+      <div className="flex items-baseline gap-3">
+        <h3 className="font-semibold">Capability ladder: what each component adds</h3>
+        <span className="text-xs text-zinc-500">{l.note}</span>
+      </div>
+      <div className="flex gap-4 text-xs">
+        {LEVEL_METRICS.map((m) => (
+          <span key={m.key} className="flex items-center gap-1">
+            <span className="inline-block w-3 h-3 rounded-sm" style={{ background: m.color }} />
+            {m.label}
+          </span>
+        ))}
+      </div>
+      {sets.map(([name, s]) => (
+        <LevelSet key={name} name={name} s={s} levels={levels} names={names} />
+      ))}
+      <details className="text-xs">
+        <summary className="cursor-pointer text-zinc-500">Table view</summary>
+        <table className="mt-2">
+          <thead>
+            <tr className="text-left text-zinc-500">
+              <th className="pr-3">set</th>
+              <th className="pr-3">level</th>
+              {LEVEL_METRICS.map((m) => (
+                <th key={m.key} className="pr-3">
+                  {m.label}
+                </th>
+              ))}
+              <th className="pr-3">p50 s</th>
+              <th>n</th>
+            </tr>
+          </thead>
+          <tbody>
+            {sets.flatMap(([name, s]) =>
+              levels.map((lv, i) => (
+                <tr key={name + lv} className="border-t border-zinc-100">
+                  <td className="pr-3">{name}</td>
+                  <td className="pr-3">{lv}</td>
+                  {LEVEL_METRICS.map((m) => (
+                    <td key={m.key} className="pr-3">
+                      {s[m.key]?.[i] == null ? "–" : `${Math.round(s[m.key][i] * 100)}%`}
+                    </td>
+                  ))}
+                  <td className="pr-3">{s.p50_s?.[i] ?? "–"}</td>
+                  <td>{s.n?.[i] ?? "–"}</td>
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </details>
+    </div>
+  );
+}
 
 function Ladder({ l }: { l: any }) {
   const vs: any[] = l.versions || [];

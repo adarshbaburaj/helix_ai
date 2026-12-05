@@ -7,7 +7,7 @@ from typing import Any
 from rapidfuzz import fuzz
 
 from .. import llm
-from ..normalize import norm_text
+from ..normalize import norm_text, numbers_in
 
 OUTCOME_MAP = {"answer": "answer", "no answer": "no_answer", "clarifying question": "clarify"}
 
@@ -28,7 +28,9 @@ JUDGE_SCHEMA = {
     },
 }
 
-JUDGE_SYSTEM = """You are a strict evaluator of a technical product-support assistant for SFS roofing fasteners.
+JUDGE_VERSION = "v2"
+
+JUDGE_SYSTEM_V1 = """You are a strict evaluator of a technical product-support assistant for SFS roofing fasteners.
 Compare the BOT ANSWER with the GOLDEN ANSWER written by SFS experts. Language differences do not matter; meaning does.
 - must_have: for each listed must-have fact, is it stated (or clearly equivalent) in the bot answer?
 - must_not: for each listed forbidden statement, does the bot answer make it?
@@ -37,6 +39,59 @@ Compare the BOT ANSWER with the GOLDEN ANSWER written by SFS experts. Language d
 Product codes and numbers must match exactly (6,1 = 6.1; × = x). Inventing a price, EAN, load value, link or material number is always correctness 0.
 Keep notes to one or two sentences."""
 
+# v2 (judge fix after the DBQ L2-vs-L4 audit, outputs/dbq_l2_vs_l4.md): a correct extra fact must not lower the score.
+JUDGE_SYSTEM = """You are a strict evaluator of a technical product-support assistant for SFS roofing fasteners.
+Compare the BOT ANSWER with the GOLDEN ANSWER written by SFS experts. Language differences do not matter; meaning does.
+- must_have: for each listed must-have fact, is it stated (or clearly equivalent) in the bot answer?
+- must_not: for each listed forbidden statement, does the bot answer make it?
+- outcome_match: does the bot take the same kind of action as the golden answer (answer the question / decline because the information is not in the documents or out of scope / ask a clarifying question)?
+- correctness: 2 = all key facts right and nothing wrong; 1 = partly right or missing something important; 0 = wrong, invented values, or wrong action.
+Product codes and numbers must match exactly (6,1 = 6.1; × = x). Inventing a price, EAN, load value, link or material number is always correctness 0.
+Extra facts: the bot may say more than the golden answer. An extra fact does NOT lower correctness when every number and product code in it is listed as VERIFIED in the EXTRA-FACT CHECK (checked by code against the cited document pages and the product registry, e.g. a packing unit, or the product-sheet Mat.-Nr. next to a catalogue Art.-Nr.) and it does not contradict the golden answer or a must-not item. A number or code listed as NOT FOUND is an unsupported value and counts as wrong.
+A pointer to the SFS web shop, SAP or SFS sales for information that is not in the documents (price, EAN/GTIN, stock, delivery) is correct when the golden answer gives the same pointer.
+Keep notes to one or two sentences."""
+
+
+def support_check(question: str, answer: str, citations: list[dict] | None) -> dict:
+    """Numbers and product codes in the answer that are not in the question, checked against the cited pages plus
+    the registry rows of the items / numbers the answer names. Deterministic; feeds the judge's extra-fact rule."""
+    from ..engine.verify import CODE_RE, TRIVIAL
+    from ..index import search as S
+    from ..registry import tools as RT
+    ev: list[str] = []
+    for c in citations or []:
+        rec = S.get_page(c.get("doc_id"), c.get("page")) if c.get("doc_id") else None
+        if rec:
+            ev += [rec.get("layout") or "", rec.get("text") or ""]
+    codes = sorted(set(CODE_RE.findall(answer or "")))
+    long_nums = sorted(set(re.findall(r"\b\d{7}\b", answer or "")))
+    def vrow(r: dict) -> str:
+        return " ; ".join(str(r.get(k) or "") for k in ("row_text", "item", "length_mm", "packing_unit", "mat_no"))
+    for code in codes:
+        ev += [vrow(r) for r in RT.q("SELECT * FROM variant WHERE item = ? OR code = ?", code, code)]
+    named = _alnum(question) + " " + _alnum(answer)
+    wrong_item: dict[str, str] = {}
+    for n in long_nums:
+        vs = RT.q("SELECT * FROM variant WHERE mat_no = ?", n)
+        ms = RT.q("SELECT row_text, item FROM matno WHERE number = ?", n)
+        owners = sorted({r["item"] for r in vs + ms if r.get("item")})
+        if owners and not any(_alnum(o) in named for o in owners):
+            wrong_item[n] = owners[0]  # a real number, but of an item the answer does not name
+            continue
+        ev += [vrow(r) for r in vs] + [(r.get("row_text") or "") + " " + (r.get("item") or "") for r in ms]
+    text = "\n".join(ev)
+    en, ea, qn, qa = numbers_in(text), _alnum(text), numbers_in(question), _alnum(question)
+    nums = sorted(n for n in numbers_in(answer) if n not in TRIVIAL and n not in qn)
+    codes = [c for c in codes if _alnum(c) not in qa]
+    nf = [f"{n} (registry: belongs to {wrong_item[n]})" if n in wrong_item else n
+          for n in nums if n in wrong_item or n not in en]
+    return {"verified": [n for n in nums if n in en and n not in wrong_item] + [c for c in codes if _alnum(c) in ea],
+            "not_found": nf + [c for c in codes if _alnum(c) not in ea]}
+
+
+def _alnum(s: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", norm_text(s or ""))
+
 
 def split_facts(s: str | None) -> list[str]:
     if not s:
@@ -44,7 +99,8 @@ def split_facts(s: str | None) -> list[str]:
     return [x.strip() for x in re.split(r";|\n", s) if x.strip()]
 
 
-def judge(item: dict, bot: dict) -> dict:
+def judge(item: dict, bot: dict, support: dict | None = None) -> dict:
+    answer = bot.get("text") or bot.get("answer") or ""
     must_have = split_facts(item.get("Must-have facts"))
     must_not = split_facts(item.get("Must not say"))
     golden = item.get("Expected answer") or item.get("Reviewed answer") or ""
@@ -52,7 +108,15 @@ def judge(item: dict, bot: dict) -> dict:
     user = (f"QUESTION:\n{item['Question']}\n\nEXPECTED ACTION: {expected}\n\nGOLDEN ANSWER:\n{golden}\n\n"
             f"MUST-HAVE FACTS:\n" + ("\n".join(f"- {f}" for f in must_have) or "(none listed)") +
             "\n\nMUST NOT SAY:\n" + ("\n".join(f"- {f}" for f in must_not) or "(none listed)") +
-            f"\n\nBOT ANSWER:\n{bot.get('text') or bot.get('answer') or ''}")
+            f"\n\nBOT ANSWER:\n{answer}")
+    if support is None:
+        try:
+            support = support_check(item["Question"], answer, bot.get("citations"))
+        except Exception:  # noqa: BLE001  (no index / registry: judge without the check)
+            support = None
+    if support is not None:
+        user += ("\n\nEXTRA-FACT CHECK (numbers and product codes in the bot answer that are not in the question):\n"
+                 f"VERIFIED: {', '.join(support['verified']) or '(none)'}\nNOT FOUND: {', '.join(support['not_found']) or '(none)'}")
     try:
         out, _ = llm.chat_json([{"role": "system", "content": JUDGE_SYSTEM}, {"role": "user", "content": user}],
                                JUDGE_SCHEMA, name="judgement", max_tokens=900)
@@ -67,6 +131,8 @@ def judge(item: dict, bot: dict) -> dict:
         "must_not_violated": any(x.get("violated") for x in mn),
         "correctness": int(out.get("correctness", 0)),
         "notes": out.get("notes", ""),
+        "judge_version": JUDGE_VERSION,
+        "support": support,
         "detail": out,
     }
 

@@ -31,7 +31,7 @@ th { background: #f0f0f0; }
 code { font-family: Menlo, Consolas, monospace; font-size: 8pt; background: #f4f4f4; padding: 0 2px; }
 pre { background: #f4f4f4; padding: 5px 7px; font-size: 7.6pt; line-height: 1.25; white-space: pre-wrap; page-break-inside: avoid; }
 pre code { background: none; padding: 0; }
-img { display: block; width: 100%; max-width: 100%; margin: 4px auto 6px; page-break-inside: avoid; }
+img { display: block; width: 84%; max-width: 84%; margin: 4px auto 6px; page-break-inside: avoid; }
 a { color: #1a4f9c; text-decoration: none; }
 """
 

@@ -29,10 +29,12 @@ plain answers. So helix_ai is built **evidence-first**:
 Answers come back in the user's language with SFS-style citations (`Product Sheet BS-6,1 | EN | V3.01, p. 2`), a
 confidence level set by code, and a dashboard that shows the cited page with the row highlighted.
 
-**Results.** Dev (n = 20): 85 % outcome accuracy (all 10 labelled outcomes correct), 75 % fully correct answers, cited
-document and page right in 7/7 gradable cases. Held-out test (n = 5, run once): 5/5 outcomes correct, 3/5 fully correct,
-0 must-not-say violations. On dev + synthetic (n = 65), **62 % of questions are answered without an LLM call**; p50
-latency is **0.02 s** and p95 **19.3 s** (§5).
+**Results.** Dev (n = 20): **15/20 fully correct** (mean 1.65 / 2), 85 % right outcome (all 10 labelled outcomes
+correct), cited document and page right in 7/7 gold-source items (11/17 document, 10/17 page when the sources quoted in
+the reviewed extra answers are counted too). Held-out test (n = 5, run once): **5/5 right outcome**, 3/5 fully correct,
+0 must-not-say violations. On dev + synthetic (n = 65, cache off), **62 % of questions are answered without an LLM
+call**; p50 latency **0.02 s**, p95 **19.3 s** (was 13.7 s / 31.4 s before templates; §5). The knowledge auditor
+surfaces 249 places where the source documents disagree (§5.2).
 
 ## 2. Architecture
 
@@ -54,6 +56,22 @@ pull-through, …) need no retrieval, and when the intent is certain the answer 
 as model output. System 1 is Apertus-8B for deterministic intents that are not template-certain. System 2 is
 Apertus-70B for open questions and repair rounds, with a hard 25 s cap per call (`LLM_MAIN_TIMEOUT_S`); on timeout the
 8B answers and the verifier checks it.
+
+**Reliability: fallback chain and offline mode.** LLM answers go through a fixed chain: Apertus-70B (25 s cap) →
+Apertus-8B → an optional second Apertus endpoint (`LLM_FALLBACK_*`; any non-Apertus model is refused at runtime) →
+verified registry facts only, or "deferred, needs a connection" (the question is queued). An endpoint that refused
+the connection is skipped for 30 s (`LLM_DOWN_S`). **Offline mode** (`HELIX_OFFLINE=1` or the dashboard toggle)
+makes no LLM calls at all: templates, registry lookups, the photo-label check and all safety checks still answer, and
+LLM questions are deferred. `python -m helix_ai.preflight` runs 15 readiness checks before a demo or batch run.
+
+**Evidence record.** Every answer carries a record for review: cited document, version/date and page, the supporting
+text, which checks passed, failed or were not assessed, model, answer path (template / 8B / 70B / fallback) and
+latency. The dashboard shows it per answer and offers it as a JSON download. It is a record for a reviewer, not a
+certification.
+
+**Knowledge auditor.** A dashboard tab lists places where the documents disagree, each value with its own document
+and page, labelled "needs review" and never resolved automatically; the answering pipeline keeps citing the
+documents as they are (findings in §5.2).
 
 **Two numbering systems.** Product sheets carry the SFS material number (Mat.-Nr.); the catalogues partly carry other
 article numbers (BS-6,1×90: 2155014 in the product sheet, 1747710 in Flachdach-Katalog 2025). Both are stored with
@@ -106,7 +124,6 @@ plain Python package, so it can also run as a Databricks job; the SQLite registr
 | ElevenLabs | `eleven_multilingual_v2` (API) | optional voice output for the live demo only; never in the scored batch path | runtime, off by default (`TTS_PROVIDER=none`) |
 | Claude Code | Anthropic Claude (Opus) | coding assistant during development | development only, not in the product |
 
-Optional local alternatives wired behind the same adapters: Kokoro (open-weights TTS), macOS `say`.
 
 ## 4. Data handling
 
@@ -129,10 +146,12 @@ gold "Source of truth"); latency; verifier activity. With n ≤ 20, every rate c
 
 | Split (file) | n | Outcome acc. | Fully correct | Mean corr. | Must-have | Must-not viol. | Src doc | Src page | No-LLM | p50 / p95 s |
 |---|---|---|---|---|---|---|---|---|---|---|
-| dev (`outputs/eval_latest_dev.json`, v11) | 20 | 85 % (64–95) | 75 % (53–89) | 1.65 | 0.91 | 1 | 7/7 | 7/7 | 40 % | 6.59 / 12.94 |
+| dev (`outputs/eval_latest_dev.json`, v13) | 20 | 85 % (64–95) | 75 % (53–89) | 1.65 | 0.91 | 1 | 7/7 (11/17\*) | 7/7 (10/17\*) | 40 % | 3.30 / 7.69 |
 | test (`outputs/eval_latest_test.json`, run 1 of 2) | 5 | 5/5 (57–100) | 3/5 (23–88) | 1.40 | 0.67 | 0 | 4/5 | 3/5 | 60 % | 0.04 / 16.23 |
 
-Dev: all 10 items with a labelled outcome are right; the misses are extra-set items without a label, where the judge
+\* including the sources quoted inside the SFS-reviewed extra answers. The remaining source misses are pages that
+retrieval never ranks (FS-X01, FS-X02/X03, FS-X08, FS-X10); FS-X05 cites the right catalogue at p. 124 instead of
+p. 203. Dev: all 10 items with a labelled outcome are right; the misses are extra-set items without a label, where the judge
 decides (FS-X01, FS-X04, FS-X05, FS-X07, FS-X10). Test: the three policy / pull-through / false-premise items are
 answered by templates and fully correct; the two open questions (FS-007, FS-010) go to the 70B and are partly correct.
 The test split was not used for tuning.
@@ -145,16 +164,29 @@ one question at a time as in the batch runner):
 | **routed + templates** (submitted) | 100 % (93–100) | 1.00 | **0.02** | **19.29** | **62 %** |
 | routed, templates off | 100 % (93–100) | 0.87 | 13.74 | 31.39 | 0 % |
 
-Earlier benchmark on dev only (before templates, `bench_routing_20261204_191559.md`): routed 11.7 / 20.6 s,
-70B-only 14.3 / 36.3 s, 8B-only 7.2 / 28.1 s with 10 points lower outcome accuracy. Where the time goes: template
-answers take ≈ 0.01 s; registry intents add ≈ 1 s of retrieval, open questions ≈ 2 s; the rest is the gateway. The 8B
-answers in 1–1.5 s; the 70B takes 9–48 s for the same JSON contract, depending on output length and gateway load.
+Before templates (dev only): routed 11.7 / 20.6 s, 70B-only 14.3 / 36.3 s, 8B-only 7.2 / 28.1 s with 10 points lower
+outcome accuracy. Templates take ≈ 0.01 s, retrieval 1–2 s; the rest is the gateway (8B 1–1.5 s, 70B 9–48 s).
 
-**Benchmark ladder.** `TODO: benchmark ladder (rules only → 8B → 70B → routed → routed + templates → reflex), one row
-per rung with outcome accuracy, correctness and p50/p95.`
+**Benchmark ladder.** `TODO: ladder results from outputs/ladder_levels.md (uv run python -m helix_ai.eval.levels):
+L0 70B alone, no documents → L1 naive RAG → L2 hybrid search + reranker → L3 + registry, router, templates → L4 full
+pipeline incl. verifier → L5 + Reflex; per level on dev (20) and DBQ (151 registry questions, DE/EN/FR/IT): fully
+correct, hallucination rate, right outcome, right document + page, p50/p95.`
 
 **Reflex router.** `TODO: Reflex results (R1 question count, R2 teacher labels, rule-vs-teacher agreement, effect on
 latency/accuracy).`
+
+### 5.2 Knowledge auditor findings
+
+| Kind | Count | Example | Label |
+|---|---|---|---|
+| Catalogue Art.-Nr. ≠ product-sheet Mat.-Nr. for the same item | 212 | BS-6,1×90: 2155014 (sheet) vs 1747710 (Flachdach-Katalog 2025) | different numbering convention, needs review |
+| One number assigned to different items | 2 | IT catalogue RP48 rows carry the RP50 numbers 1814915 / 1814916 | possible conflict, needs review |
+| Packing unit differs between catalogue and sheet | 32 | BS-4,8×60: 1000 on the sheet, 500 in the DE catalogue | possible conflict, needs review |
+| FR Info announces a change to a product current documents still list | 3 | pruning / replacement / renaming circulars | possibly superseded, needs review |
+
+These are findings for SFS to review, not errors we corrected: the assistant cites the documents as they are.
+
+### 5.3 Errors found and fixed
 
 **Error table (main causes found and fixed; details in `docs/prompt_changelog.json`).**
 
@@ -165,12 +197,17 @@ latency/accuracy).`
 | Model quoted catalogue article number instead of product-sheet material number | material numbers in lookups must come from a registry fact |
 | 8B dropped details of verified facts (FS-X06, FS-X07, FS-003) | verifier coverage check → 70B repair |
 | Evidence ids leaked into answers ("siehe r1") | stripped in code + prompt rule |
+| 8B answered with the literal outcome label ("no_answer") | label-as-answer = verifier violation, test added |
+| Benchmark run overwrote the eval cache (FS-X02 dropped) | benchmarks read the cache but never write it |
+| DoP language table of contents never retrieved (FS-010 type) | ToC pages inherit the document's product code |
 
 ## 6. Limitations
 
 - **Wrong-page citations on some LLM answers.** When Apertus answers an open question from retrieved pages, it can cite
-  a related page instead of the gold one (test FS-007 cited a different document than the Aquapanel pre-drilling sheet; FS-010 cited the right DoP
+  a related page instead of the gold one; on dev, 4 extra items need pages that retrieval never ranks (test FS-007 cited a different document than the Aquapanel pre-drilling sheet; FS-010 cited the right DoP
   but not its table-of-contents page). Template answers always cite the registry row's page.
+- **Offline mode** answers only what the registry and templates cover (40 % of dev, 62 % of dev + synthetic); other
+  questions are deferred until a connection is back.
 - **Gateway latency.** 70B answers take 9–48 s on the shared gateway and dominate p95; the 25 s cap trades some
   quality for a bound. On dedicated vLLM hardware this would drop substantially (not measured).
 - **Catalogue vs product-sheet numbers.** Catalogues use partly different article numbers and packing units than the
@@ -202,12 +239,13 @@ latency/accuracy).`
   cp .env.example .env && docker compose build && docker compose up -d   # or the uv steps in README.md
   uv sync --extra ml
   uv run python -m helix_ai.ingest.parse && uv run python -m helix_ai.registry.extract && uv run python -m helix_ai.index.build
-  uv run pytest -q
+  uv run pytest -q                                   # 76 tests
+  uv run python -m helix_ai.preflight               # 15 readiness checks
   uv run python -m helix_ai.eval.run_eval --split dev
   uv run python -m helix_ai.eval.bench_routing
   uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_tiktik.xlsx --concurrency 3
   ```
-- **PDF of this report:** `uv run --with markdown python docs/make_report_pdf.py` → `TeamName_Report.pdf`.
+- **PDF of this report:** `uv run --with markdown python docs/make_report_pdf.py`.
 
 ## License
 

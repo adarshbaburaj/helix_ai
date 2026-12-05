@@ -127,7 +127,7 @@
       "id": "FS-012",
       "language": "DE",
       "question": "Welche Befestiger sind für Porenbeton freigegeben?",
-      "answer": "Für Porenbeton sind in der System- und Produktübersicht folgende Befestiger dokumentiert: LBS-8,0, LBS-S-8,0, TS-6,0. Zusätzlich führt der Flachdach-Katalog 2025 (Produktindex) für Porenbeton: FB-S-T25-7,5, IGF-S-T25-8,0, LBS-S-T25-8,0. Die Liste umfasst die Produktdatenblätter, die Übersicht und den Katalog im Dokumentenbestand, nicht zwingend das gesamte Verkaufssortiment.\n\nQuellen: System and Product Overview_FR fastening systems | EN | V4.01, S. 1; Flachdach-Katalog 2025, S. 12\nKI Konfidenz: Mittel",
+      "answer": "Für Porenbeton sind in der System- und Produktübersicht folgende Befestiger dokumentiert: LBS-8,0, LBS-S-8,0, TS-6,0. Zusätzlich führt der Flachdach-Katalog 2025 (Produktindex) für Porenbeton: IGF-S-T25-8,0, LBS-S-T25-8,0. Die Liste umfasst die Produktdatenblätter, die Übersicht und den Katalog im Dokumentenbestand, nicht zwingend das gesamte Verkaufssortiment.\n\nQuellen: System and Product Overview_FR fastening systems | EN | V4.01, S. 1; Flachdach-Katalog 2025, S. 12\nKI Konfidenz: Mittel",
       "sources": [
         {
           "document": "System and Product Overview_FR fastening systems | EN | V4.01, S. 1",
@@ -142,9 +142,9 @@
       ],
       "outcome": "answer",
       "confidence": "medium",
-      "started_at": "2026-12-05T14:32:22.767+01:00",
-      "answered_at": "2026-12-05T14:32:22.796+01:00",
-      "response_time_s": 0.03,
+      "started_at": "2026-12-05T14:34:23.665+01:00",
+      "answered_at": "2026-12-05T14:34:23.870+01:00",
+      "response_time_s": 0.21,
       "model": "template"
     },
     {

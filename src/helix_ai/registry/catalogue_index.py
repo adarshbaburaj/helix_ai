@@ -15,7 +15,7 @@ from ..config import settings
 REL = "Catalogues/DE/SFS_Flachdach_Katalog_2025_DE_WEB.pdf"
 PAGE = 12
 # header word -> substrate key ("Kritische Untergründe" has no registry substrate)
-COLS = {"Stahlprofil": "steel", "Beton": "concrete", "Holz": "timber", "Poren": "aerated_concrete"}  # Bims-beton: no registry substrate
+COLS = {"Stahlprofil": "steel", "Beton": "concrete", "Holz": "timber", "Poren": "aerated_concrete", "Bims": None}  # Bims-beton: column bound only
 CODE = re.compile(r"^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+,\d$")
 
 
@@ -48,7 +48,7 @@ def parse(raw_root: Path | None = None) -> list[dict]:
         bot = rows[i + 1][4] + 3 if i + 1 < len(rows) else r[2] - 25
         y0, y1 = int((H - top) * scale), int((H - bot) * scale)
         for sub, x0, x1 in cols:
-            if red[y0:y1, int(x0 * scale):int(x1 * scale)].sum() > 40:
+            if sub and red[y0:y1, int(x0 * scale):int(x1 * scale)].sum() > 40:
                 out.append({"code": r[0], "substrate": sub, "status": "documented", "note": "catalogue product index",
                             "source": "catalogue", "src_doc": None, "src_page": PAGE})
     assert seite  # layout sanity: the page is the product index

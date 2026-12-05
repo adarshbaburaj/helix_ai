@@ -46,6 +46,7 @@ def test_still_insufficient_adds_policy_fact(monkeypatch):
 def test_templates_never_reach_adaptive(monkeypatch):
     from helix_ai.engine import pipeline
     called = []
+    monkeypatch.setattr(AD, "ENABLED", True)
     monkeypatch.setattr(AD, "run", lambda *a, **k: called.append(1))
     r = pipeline.ask("Welche Materialnummer hat die BS-6,1×300?", "de")
     assert r["trace"]["model"] == "template" and not called

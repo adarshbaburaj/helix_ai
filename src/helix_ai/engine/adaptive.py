@@ -26,7 +26,9 @@ from ..normalize import norm_text
 from ..registry import tools as T
 from .router import BUILDUP, LENGTH_Q, MATNO_Q, PREDRILL, PULLT
 
-ENABLED = os.environ.get("HELIX_ADAPTIVE", "1") != "0"
+# off by default: dev A/B 03:30 — right outcome 18 -> 17/20, must-not 0 -> 2 (X08: a round-2 page put "lackiert" into
+# the answer; X01: the "answer only what is documented" policy made the 70B say nothing is documented)
+ENABLED = os.environ.get("HELIX_ADAPTIVE", "0") == "1"
 ROUND_CAP_S = 2.0
 TOP_CHECK = 5  # pages looked at by the sufficiency check
 

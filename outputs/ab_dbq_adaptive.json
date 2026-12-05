@@ -1,0 +1,44 @@
+[
+ {
+  "adaptive": false,
+  "n": 151,
+  "outcome_ok": 145,
+  "halluc": 2,
+  "errors": 0,
+  "templates": 110,
+  "p50_s": 0.028,
+  "p50_template_s": 0.025,
+  "bad_ids": [
+   "DBQ-053",
+   "DBQ-057",
+   "DBQ-061",
+   "DBQ-065",
+   "DBQ-069",
+   "DBQ-125",
+   "DBQ-148"
+  ]
+ },
+ {
+  "adaptive": true,
+  "n": 151,
+  "outcome_ok": 141,
+  "halluc": 4,
+  "errors": 0,
+  "templates": 110,
+  "p50_s": 0.037,
+  "p50_template_s": 0.032,
+  "bad_ids": [
+   "DBQ-053",
+   "DBQ-057",
+   "DBQ-061",
+   "DBQ-065",
+   "DBQ-069",
+   "DBQ-125",
+   "DBQ-142",
+   "DBQ-145",
+   "DBQ-148",
+   "DBQ-150",
+   "DBQ-151"
+  ]
+ }
+]

@@ -244,3 +244,13 @@ def test_cite_assign_prefers_value_page():
     out = C.assign("Für harte Untergründe ist IF/IG-C-82×40 vorgesehen (EAD 030351-00-0402, FM 4470).", [], [], pages, "de",
                    question="Welchen Lastverteilteller auf Aquapanel?")
     assert out and out[0]["page"] == 124 and out[0]["assigned"] == "deterministic"
+
+
+def test_star_marker_follows_each_sheets_legend():
+    """RP50n: '*' = with hexagon inner shaft (not discontinued); FI-P-16,0 / FI-P-6,8: '*' = discontinued."""
+    from helix_ai.registry import tools as T
+    rp = {r["item"]: r for r in T.variants_raw("RP50n")}
+    assert not any(r["discontinued"] for r in rp.values())
+    assert rp["RP50×730n"]["description"] == "With hexagon inner shaft"
+    disc = {r["item"] for r in T.q("SELECT item FROM variant WHERE discontinued=1")}
+    assert disc == {"FI-P-16,0-EPDM", "FI-P-6,8-EPDM"}

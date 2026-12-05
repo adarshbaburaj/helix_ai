@@ -127,7 +127,24 @@ def _header_cols(line: str) -> list[tuple[str, int, int]]:
     return sorted(cols, key=lambda c: c[1])
 
 
-def parse_range_tables(rec: dict, code: str) -> list[dict]:
+_LEGEND = re.compile(r"^\s*\*(?!\*)\s*(\S.{2,160})$")
+
+
+def star_legend(pages: list[dict]) -> str | None:
+    """The sheet's own legend for a single '*' ('*Discontinued, availability depending on stock situation' in
+    FI-P-16,0 / FI-P-6,8 / BSA-N-4,8, but '* With hexagon inner shaft' in RP50n)."""
+    for p in pages:
+        for ln in (p.get("text") or "").splitlines():
+            m = _LEGEND.match(ln)
+            if m:
+                return m.group(1).strip()
+    return None
+
+
+def parse_range_tables(rec: dict, code: str, legend: str | None = None) -> list[dict]:
+    """legend: the sheet's '*' legend. A starred row is discontinued only when the legend says so; any other legend
+    (e.g. 'With hexagon inner shaft') is kept as the row's description."""
+    star_is_disc = bool(legend and re.search(r"discontinu|auslauf|abgekündigt", legend, re.I))
     lay = rec["layout"].splitlines()
     text_lines = [l.strip() for l in rec["text"].splitlines()]
     out = []
@@ -192,8 +209,10 @@ def parse_range_tables(rec: dict, code: str) -> list[dict]:
                     "cl_max_mm": _f(vals.get("CL ma×. mm") or vals.get("CL max. mm") or vals.get("max.")),
                     "sleeve_length_mm": _f(vals.get("Sleeve length")),
                     "fastener_length_mm": _f(vals.get("Fastener length")),
-                    "colour": vals.get("Colour"), "description": vals.get("Description"),
-                    "mat_no": m_mat.group(1), "packing_unit": pu, "discontinued": int(star),
+                    "colour": vals.get("Colour"),
+                    "description": (vals.get("Description") if not (star and legend and not star_is_disc) else
+                                    "; ".join(x for x in (vals.get("Description"), legend) if x)),
+                    "mat_no": m_mat.group(1), "packing_unit": pu, "discontinued": int(star and star_is_disc),
                     "table_title": title or "Product Range", "row_text": plain,
                     "src_doc": rec["doc_id"], "src_page": rec["page"],
                 })
@@ -521,8 +540,9 @@ def build() -> dict:
         for s in substrates:
             subs.append({"code": code, "substrate": s, "status": "documented", "note": None, "source": "product_sheet",
                          "src_doc": doc_id, "src_page": 1})
+        legend = star_legend(ps)
         for p in ps:
-            variants += parse_range_tables(p, code)
+            variants += parse_range_tables(p, code, legend)
             inst += parse_install(p, code, substrates)
             cw += parse_combine_with(p, code)
             combos += parse_combination_table(p)

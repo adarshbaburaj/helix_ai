@@ -54,6 +54,15 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
       return [];
     }
   });
+  // photos whose file is gone (deleted on the server) would show as broken images: drop them from the chat
+  useEffect(() => {
+    const urls = [...new Set(msgs.map((m) => m.capture?.image_url).filter(Boolean))] as string[];
+    Promise.all(urls.map((u) => fetch(u, { cache: "no-store" }).then((r) => (r.status === 404 ? u : null)).catch(() => null))).then((gone) => {
+      const dead = new Set(gone.filter(Boolean));
+      if (dead.size) setMsgs((ms) => ms.filter((m) => !(m.capture?.image_url && dead.has(m.capture.image_url))));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     try {
       // object URLs of local photos do not survive a reload; the server copy (capture.image_url) does
@@ -408,7 +417,7 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
                   <div className="text-white/45 text-sm mt-2">Hold the space bar to talk.</div>
                 </div>
               )}
-              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => (m.voiceUrl ? play(m.id, m.voiceUrl) : listen(m))} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} clips={clips} />))}
+              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} onRemove={() => setMsgs((ms) => ms.filter((x) => x.id !== m.id))} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => (m.voiceUrl ? play(m.id, m.voiceUrl) : listen(m))} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} clips={clips} />))}
               <div ref={endRef} className="h-40" />
             </div>
           </div>
@@ -604,9 +613,19 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
   );
 }
 
-function UserBubble({ m }: { m: Msg }) {
+function UserBubble({ m, onRemove }: { m: Msg; onRemove: () => void }) {
+  const hasPhoto = !!(m.capture || m.photo);
   return (
-    <div className="flex flex-col items-end gap-2 fade-up">
+    <div className="group relative flex flex-col items-end gap-2 fade-up">
+      {hasPhoto && (
+        <button
+          onClick={onRemove}
+          title="Remove this photo from the chat"
+          className="absolute -top-2 right-[19rem] z-10 w-7 h-7 rounded-full bg-black/60 text-white/80 hover:bg-red-500 hover:text-white text-sm opacity-0 group-hover:opacity-100 transition"
+        >
+          ✕
+        </button>
+      )}
       {m.photo && !m.capture && <img src={m.photo} className="w-32 h-32 object-cover rounded-3xl border border-white/20" alt="" />}
       {m.capture && (
         <div className="w-80">

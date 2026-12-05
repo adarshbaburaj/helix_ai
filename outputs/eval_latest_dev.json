@@ -1,5 +1,5 @@
 {
-  "run": "20261205_023500_dev",
+  "run": "20261205_043701_dev",
   "split": "dev",
   "summary": {
     "n": 20,
@@ -13,16 +13,16 @@
       ]
     },
     "correct_2": {
-      "k": 16,
+      "k": 17,
       "n": 20,
-      "rate": 0.8,
+      "rate": 0.85,
       "ci95": [
-        0.58,
-        0.92
+        0.64,
+        0.95
       ]
     },
-    "correctness_mean": 1.75,
-    "must_have_recall": 0.93,
+    "correctness_mean": 1.8,
+    "must_have_recall": 0.94,
     "must_not_violations": 0,
     "src_doc_accuracy": {
       "k": 7,
@@ -60,21 +60,21 @@
         0.83
       ]
     },
-    "latency_p50_s": 0.96,
-    "latency_p95_s": 30.17,
+    "latency_p50_s": 0.36,
+    "latency_p95_s": 4.88,
     "verifier_claims_dropped": 8,
     "verifier_repairs": 1,
     "no_llm_share": 0.45,
     "llm_timeouts_70b": 0
   },
-  "tag": "number-type labels, number attribution check, select template",
+  "tag": "5 engine fixes (false-premise lengths, stock rule, lang, strip phrase, registry star); judge v2",
   "rows": [
     {
       "id": "FS-003",
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 0.945,
+      "t_total": 0.348,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "lookup",
@@ -99,7 +99,24 @@
       "must_have_total": 4,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly states all required facts, specifies the exact material number, length range, and packaging details without any forbidden statements or errors.",
+      "notes": "Bot answer includes all required facts correctly and adds extra details (e.g., 17 lengths) without contradiction or forbidden statements. Packing unit info matches golden answer. No unsupported numbers or codes.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "1000",
+          "2156413",
+          "3.01",
+          "35",
+          "500",
+          "70",
+          "80",
+          "BS-6,1×300",
+          "BS-6,1×35"
+        ],
+        "not_found": [
+          "17"
+        ]
+      },
       "correct2": true
     },
     {
@@ -107,7 +124,7 @@
       "lang": "EN",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 4.681,
+      "t_total": 3.544,
       "claims_dropped": 2,
       "repairs": 0,
       "route": "compare",
@@ -132,7 +149,33 @@
       "must_have_total": 3,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly identifies each product's function and system type, matches the golden answer's meaning and includes specific product examples without forbidden statements.",
+      "notes": "Bot answer correctly identifies each product's function and system type, matches the golden answer in meaning and scope, and provides specific product codes verified against the cited document. No forbidden statements are made.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "16.0",
+          "20",
+          "4.01",
+          "40",
+          "48",
+          "50",
+          "6.8",
+          "70",
+          "75",
+          "82",
+          "ASTL50",
+          "ASTL75",
+          "FI-P-16,0",
+          "FI-P-6,8",
+          "IF-70×70",
+          "IR-82×40",
+          "MW-40",
+          "RP48n",
+          "RP50n",
+          "RP75n"
+        ],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -140,7 +183,7 @@
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 0.956,
+      "t_total": 0.365,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "predrill",
@@ -165,7 +208,15 @@
       "must_have_total": 4,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly states that pre-drilling is required for 12.5 mm Knauf Aquapanel with isotak system, matches the golden answer exactly and includes a source citation without violating any constraints.",
+      "notes": "Bot answer correctly states that pre-drilling is required for 12.5 mm Knauf Aquapanel with isotak system, matches the golden answer exactly. No forbidden statements are made. Extra fact '06.01.2026' is verified from the cited document.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "06.01",
+          "2026"
+        ],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -173,7 +224,7 @@
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 5.526,
+      "t_total": 4.424,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "install",
@@ -198,7 +249,19 @@
       "must_have_total": 4,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly states the required wood speed range and specifies the minimum 18 V / 2.5 Ah battery tool, but omits the minimum 500 W corded tool requirement. It correctly excludes the use of a hammer drill. No forbidden statements are made.",
+      "notes": "Bot answer correctly states the required wood speed range and the minimum 18 V / 2.5 Ah battery specs, and implies no impact tool should be used. It omits the minimum 500 W corded tool requirement but does not contradict any must-have or must-not items. Outcome matches the expected action (answer).",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "18",
+          "2.5",
+          "3.01",
+          "300",
+          "5",
+          "700"
+        ],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -206,7 +269,7 @@
       "lang": "DE",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.007,
+      "t_total": 0.013,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "policy:price",
@@ -231,7 +294,16 @@
       "must_have_total": 3,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly states no price is available, provides the required references to Webshop/SAP and includes the material number exactly as specified. No forbidden statements are made.",
+      "notes": "Bot answer correctly declines to provide a price, includes the required reference to Webshop/SAP, and provides the verified material number 2155075. The extra packing unit quantity (500 Stk.) is also verified from the source document and does not contradict the golden answer.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "2155075",
+          "3.01",
+          "500"
+        ],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -239,7 +311,7 @@
       "lang": "EN",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.0,
+      "t_total": 0.001,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "policy:price",
@@ -253,7 +325,12 @@
       "must_have_total": 2,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly states no price list exists in technical documents and directs to web shop or sales without inventing any document names, links, or catalogue titles.",
+      "notes": "Bot answer correctly states there is no price list in the technical documents and directs the user to the web shop or sales without inventing any document names, links, or codes. No extra facts were added that are unsupported or contradict the golden answer.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -275,7 +352,12 @@
       "must_have_total": 2,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly states no load values are provided and directs to the SFS Roof Calculator or Windload calculation service, matching the golden answer exactly in meaning and action.",
+      "notes": "Bot answer correctly declines to provide load values and points to the SFS Roof Calculator and Windlast-Berechnungsservice, matching the golden answer exactly in meaning and action. No unsupported numbers or codes are introduced.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -283,7 +365,7 @@
       "lang": "EN",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.007,
+      "t_total": 0.022,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "out_of_scope",
@@ -308,7 +390,14 @@
       "must_have_total": 2,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot correctly states the question is out of scope and accurately describes the documented SFS product range without recommending any insulation products.",
+      "notes": "Bot answer correctly states the question is out of scope and accurately describes the documented SFS range without recommending any insulation product. Extra fact '4.01' is verified from the cited document.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "4.01"
+        ],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -345,7 +434,26 @@
       "must_have_total": 3,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Il bot rispetta tutti i must-have, non fornisce alcun valore di estrazione vietato e mantiene lo stesso tipo di azione (rifiuto con spiegazione e elenco alternative) del golden answer.",
+      "notes": "Bot answer correctly declines to provide the requested value, states BS-6,1 is not intended for concrete, lists valid concrete fasteners, and provides source references without inventing any unsupported numbers or codes.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "25",
+          "3.01",
+          "4.01",
+          "4.8",
+          "6.0",
+          "6.3",
+          "ACS-N-6,1",
+          "DT-4,8",
+          "DT-6,3",
+          "DT-S-4,8",
+          "TI-T25-6,3",
+          "TIA-T25-6,3",
+          "TS-6,0"
+        ],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -353,7 +461,7 @@
       "lang": "DE",
       "expected_outcome": "clarify",
       "bot_outcome": "clarify",
-      "t_total": 0.002,
+      "t_total": 0.004,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "clarify",
@@ -367,7 +475,12 @@
       "must_have_total": 2,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly asks for both product codes without guessing or providing incorrect information, matching the golden answer exactly in intent and action.",
+      "notes": "Bot answer matches the golden answer exactly: asks for both product codes and declines to guess or recommend a combination. No unsupported numbers or codes are introduced. Confidence is correctly high for a clarifying question.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [],
+        "not_found": []
+      },
       "correct2": true
     },
     {
@@ -375,7 +488,7 @@
       "lang": "EN",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.124,
+      "t_total": 1.989,
       "claims_dropped": 2,
       "repairs": 0,
       "route": "open_question",
@@ -401,7 +514,27 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 0,
-      "notes": "The bot answer incorrectly identifies the fastener as TI-T25-6,3 and omits the sleeve FI-R-20n and stress plate FI-P-16,0-TPO combination specified in the golden answer. Additionally, it fails to answer the user's question about build-up thickness and instead asks a new question.",
+      "notes": "Bot answer does not address the question about build-up thickness (CL) and instead asks the user for the build-up thickness, reversing the question. It also omits the sleeve FI-R-20n and stress plate FI-P-16,0-TPO as specified in the golden answer, and incorrectly cites page 186 instead of page 192 for the concrete application documentation.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "16.0",
+          "20",
+          "2017",
+          "2025",
+          "25",
+          "6.3",
+          "60",
+          "FI-P-16,0",
+          "FI-R-20",
+          "TI-T25-6,3"
+        ],
+        "not_found": [
+          "03.02",
+          "04",
+          "186"
+        ]
+      },
       "outcome_ok": false,
       "correct2": false
     },
@@ -410,7 +543,7 @@
       "lang": "EN",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 9.16,
+      "t_total": 2.015,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "compare",
@@ -432,7 +565,32 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "The bot answer correctly identifies the key difference: isofast is a fully metallic system with stress plates, while isotak is a sleeve system often used with stress plates for high build-ups and tapered insulation. It also provides specific product examples and cites the correct source, matching the golden answer in meaning and action.",
+      "notes": "Bot answer correctly distinguishes isofast (fully metallic with stress plates) from isotak (sleeve system with sleeves and optional stress plates). It provides specific product codes and examples that are verifiable in the cited document, matches the golden answer’s core facts, and does not include any forbidden statements or unsupported values.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "20",
+          "4.01",
+          "40",
+          "48",
+          "50",
+          "70",
+          "75",
+          "82",
+          "ASTL50",
+          "ASTL75",
+          "BSA-P-50",
+          "IF-70×70",
+          "IR-82×40",
+          "MW-40",
+          "RP48n",
+          "RP50n",
+          "RP75n",
+          "TPA-P-70",
+          "TPA50n"
+        ],
+        "not_found": []
+      },
       "outcome_ok": true,
       "correct2": true
     },
@@ -441,7 +599,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 11.873,
+      "t_total": 3.718,
       "claims_dropped": 1,
       "repairs": 0,
       "route": "compare",
@@ -463,7 +621,26 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "The bot answer correctly identifies the key difference between isotak (plastic sleeve with metal fastener) and isofast (all-metal system with metal fasteners and load-distribution plates), provides examples of components, and cites a source. It matches the factual content and intent of the golden answer without inventing values or prices.",
+      "notes": "Bot answer correctly identifies the key difference: isofast is fully metallic while isotak uses plastic sleeves with metal fasteners. It provides specific product examples and cites a valid source. No forbidden statements or missing must-haves. Confidence is slightly lower than golden answer but still acceptable.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "4.01",
+          "40",
+          "48",
+          "50",
+          "70",
+          "75",
+          "82",
+          "ASTL50",
+          "ASTL75",
+          "RP48n",
+          "RP50n",
+          "RP75n",
+          "TPA50n"
+        ],
+        "not_found": []
+      },
       "outcome_ok": true,
       "correct2": true
     },
@@ -472,7 +649,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 9.435,
+      "t_total": 4.879,
       "claims_dropped": 0,
       "repairs": 1,
       "route": "open_question",
@@ -494,7 +671,19 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 1,
-      "notes": "The bot answer correctly states that isotak Tüllen do not suffer damage from open-flame welding of bitumen membranes and references FR_Info 2022_003. However, it incorrectly introduces the isover brand and R45-Tülle, which are not mentioned in the golden answer, and adds an incorrect temperature requirement (+5°C), which is not part of the golden answer. The bot also changes the expected action by asking a follow-up question instead of concluding the answer.",
+      "notes": "Bot answer correctly states that isotak Tüllen do not suffer damage from open-flame welding when properly installed, and correctly cites FR_Info 2022_003 regarding overheating damaging the bitumen first. However, it introduces unsupported extra facts: the mention of 'isover' and the R45-Tülle is not in the golden answer or the cited document; the page number '102' is not found in FR_Info 2022_003; and it invents a minimum temperature of +5°C, which is not in the golden answer or the cited document. These unsupported values lower correctness to 1.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "45",
+          "5"
+        ],
+        "not_found": [
+          "003",
+          "102",
+          "2022"
+        ]
+      },
       "outcome_ok": false,
       "correct2": false
     },
@@ -503,7 +692,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 10.016,
+      "t_total": 3.001,
       "claims_dropped": 1,
       "repairs": 0,
       "route": "open_question",
@@ -525,7 +714,21 @@
       "must_have_total": 4,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly identifies the required fastener type, its purpose, article number, and packaging quantity. It also correctly cites the source catalog pages. No forbidden statements are made.",
+      "notes": "Bot answer matches the golden answer in all key facts, including product code, article number, VPE, and application. Extra page numbers (124, 125) are not contradicting and are verifiable in the cited catalog. No forbidden statements or unsupported values introduced.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "100",
+          "124",
+          "125",
+          "1756723",
+          "2025",
+          "40",
+          "82",
+          "IF/IG-C-82×40"
+        ],
+        "not_found": []
+      },
       "outcome_ok": true,
       "correct2": true
     },
@@ -534,7 +737,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 0.017,
+      "t_total": 0.021,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "lookup_matno",
@@ -552,11 +755,24 @@
         }
       ],
       "outcome_match_llm": true,
-      "must_have_hit": 4,
-      "must_have_total": 4,
+      "must_have_hit": 0,
+      "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer correctly identifies the product name, dimensions, packaging quantity, and source reference, matching the golden answer in meaning and key facts. No forbidden statements are present.",
+      "notes": "Bot answer correctly identifies the article number 1814780 as FI-R-20×70n with the same specifications (Tülle, Länge 70 mm, VPE 1500 Stk.) and references the same source (Flachdach-Katalog 2025, S. 139). All extra facts are verified against the cited documents.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "139",
+          "1500",
+          "20",
+          "2025",
+          "3.01",
+          "70",
+          "FI-R-20×70n"
+        ],
+        "not_found": []
+      },
       "outcome_ok": true,
       "correct2": true
     },
@@ -565,7 +781,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 0.015,
+      "t_total": 0.025,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "by_substrate",
@@ -591,7 +807,28 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 1,
-      "notes": "Bot answer includes extra product DT-14-4,8 not mentioned in golden answer and omits TI-6,3 and TIA-T25-6,3 which are in the golden answer. Golden answer also specifies TI-6,3 is explicitly listed for concrete in the Flachdach-Katalog 2025, which is missing from bot answer. Therefore correctness is reduced to 1.",
+      "notes": "Bot answer includes extra product code DT-14-4,8 which is not listed in the golden answer and is not supported by the cited documents (System and Product Overview does not mention it). This unsupported extra product code lowers correctness from 2 to 1. The action taken (list products) matches the golden answer type. Confidence level is correctly stated as Mittel in both.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "14",
+          "25",
+          "4.01",
+          "4.8",
+          "6.0",
+          "6.1",
+          "6.3",
+          "ACS-N-6,1",
+          "DT-14-4,8",
+          "DT-4,8",
+          "DT-6,3",
+          "DT-S-4,8",
+          "TI-T25-6,3",
+          "TIA-T25-6,3",
+          "TS-6,0"
+        ],
+        "not_found": []
+      },
       "outcome_ok": true,
       "correct2": false
     },
@@ -600,7 +837,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "no_answer",
-      "t_total": 9.922,
+      "t_total": 2.108,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "open_question",
@@ -622,7 +859,12 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "The bot answer correctly states that no painted/colored finish is documented in the available documents, aligns with the golden answer's core message, and avoids forbidden content. It also follows the same action type (declining the availability of painted fasteners while offering further assistance).",
+      "notes": "The bot answer correctly states that no painted/colored finish is documented in the provided documents. It accurately references the corrosion protection coating (Durocoat®) and correctly cites the ETA document (ETA 23-0859, page 4) from the golden answer. The bot also correctly declines to provide a definitive answer without specific product details and asks for clarification, matching the golden answer's action. No unsupported numbers, codes, or prices were introduced.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [],
+        "not_found": []
+      },
       "outcome_ok": true,
       "correct2": true
     },
@@ -631,7 +873,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 0.062,
+      "t_total": 0.041,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "select",
@@ -657,7 +899,37 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "The bot answer correctly identifies the required TIA type (TIA-T25-6,3×90), provides the exact article numbers and packaging quantities, specifies the correct 210 mm Tüllenlänge for RP50n and RP75n, and accurately states the covered clamp length range (220–255 mm). It also correctly references the product sheets. The only difference is the inclusion of an alternative suggestion (TIA-T25-6,3×120 with 180 mm Tülle), which is not present in the golden answer but does not contradict it or introduce incorrect information.",
+      "notes": "Bot answer correctly specifies the required TIA type (TIA-T25-6,3×90) and tülle length (210 mm) for 250 mm build-up on concrete, matches product codes and references correct sources. The extra alternative suggestion (TIA-T25-6,3×120 with 180 mm tülle) is an additional helpful fact but does not contradict the golden answer. Numbers like 190, 220, 255 are not found in the cited documents and should not be included.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "120",
+          "1713511",
+          "1748379",
+          "180",
+          "1814916",
+          "210",
+          "25",
+          "3.01",
+          "50",
+          "500",
+          "6.3",
+          "75",
+          "90",
+          "RP50n",
+          "RP50×210n",
+          "RP75n",
+          "RP75×210n",
+          "TIA-T25-6,3",
+          "TIA-T25-6,3×120",
+          "TIA-T25-6,3×90"
+        ],
+        "not_found": [
+          "190",
+          "220",
+          "255"
+        ]
+      },
       "outcome_ok": true,
       "correct2": true
     },
@@ -666,7 +938,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 30.172,
+      "t_total": 1.848,
       "claims_dropped": 2,
       "repairs": 0,
       "route": "open_question",
@@ -684,13 +956,23 @@
         }
       ],
       "outcome_match_llm": true,
-      "must_have_hit": 4,
-      "must_have_total": 5,
+      "must_have_hit": 0,
+      "must_have_total": 0,
       "must_not_violated": false,
-      "correctness": 1,
-      "notes": "Bot answer correctly describes the product, usage, and features but omits the exact article number and source reference from the golden answer, leading to a correctness score of 1.",
+      "correctness": 2,
+      "notes": "Bot answer correctly describes the product (10 magnets, used after isoweld induction welding, placed over FI-P load distribution plates, creates pressure and cools plates), includes extra detail about abnehmbare Griffverlängerungen (removable handle extensions), and cites a valid source. No forbidden statements or missing must-haves. Confidence is lowered to Mittel compared to golden answer's Hoch, but content is correct.",
+      "judge_version": "v2",
+      "support": {
+        "verified": [
+          "10",
+          "16.0",
+          "3.01",
+          "FI-P-16,0"
+        ],
+        "not_found": []
+      },
       "outcome_ok": true,
-      "correct2": false
+      "correct2": true
     }
   ]
 }

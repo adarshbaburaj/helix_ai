@@ -327,9 +327,10 @@ def main(argv=None) -> None:
     w("|---|---|---|---|---|---|---|---|---|")
     for d, x in per.items():
         yn_ = lambda b: "–" if b is None else ("yes" if b else "no")  # noqa: E731
+        f3 = lambda v: "–" if v is None else f"{v:.3f}"  # noqa: E731
         bar = f"recall {f2(x['recall_gold'])} / {f2(x['recall_held'])} (1.0)" if d == "risk_structural" \
-            else f"{f2(x['gold'])} ({x['bar']:.2f})"
-        w(f"| {d} | {bar} | {f2(x['held'])} | {'–' if x['ece'] is None else format(x['ece'], '.3f')} | {f2(x['rule_gold'])} / {f2(x['rule_held'])} | "
+            else f"{f3(x['gold'])} ({x['bar']:.2f})"
+        w(f"| {d} | {bar} | {f3(x['held'])} | {'–' if x['ece'] is None else format(x['ece'], '.3f')} | {f3(x['rule_gold'])} / {f3(x['rule_held'])} | "
           f"{yn_(x['c1'])} | {yn_(x['c2'])} | {yn_(x['c3'])} | **{'YES' if x['safe'] else 'no'}** |")
     safe = [d for d, x in per.items() if x["safe"]]
     w("\nSafe to wire now: " + (", ".join(f"**{d}**" for d in safe) if safe else "**none**") + ".")

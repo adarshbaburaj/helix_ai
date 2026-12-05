@@ -379,6 +379,30 @@ def glasses_frame_jpg():
     return Response(_FRAME["jpeg"], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+# Commands from the dashboard to the glasses app (photo / listen / send). The app polls; the newest command wins.
+_CMD: dict = {"n": 0, "kind": None, "ts": 0.0}
+
+
+class GlassesCmdIn(BaseModel):
+    kind: str  # photo | listen | send
+
+
+@app.post("/api/glasses/command")
+async def glasses_command(body: GlassesCmdIn) -> dict:
+    if body.kind not in ("photo", "listen", "send"):
+        raise HTTPException(400, "kind must be photo | listen | send")
+    _CMD.update(n=_CMD["n"] + 1, kind=body.kind, ts=time.time())
+    await hub.broadcast({"type": "glasses_command", **_CMD})
+    return dict(_CMD)
+
+
+@app.get("/api/glasses/command")
+def glasses_command_poll(after: int = 0) -> dict:
+    """The newest command if it is newer than `after` and less than 15 s old (a stale tap is not replayed)."""
+    fresh = _CMD["n"] > after and time.time() - _CMD["ts"] < 15
+    return {**_CMD, "fresh": fresh}
+
+
 @app.websocket("/ws/session")
 async def ws_session(ws: WebSocket) -> None:
     await ws.accept()

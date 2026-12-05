@@ -64,6 +64,16 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
   const [moreSamples, setMoreSamples] = useState(false);
   const [clips, setClips] = useState<Record<string, string>>({});
   const [frame, setFrame] = useState<{ ts: number; n: number } | null>(null);
+  const [glassesPending, setGlassesPending] = useState<number | null>(null);
+  const glassesPhoto = async () => {
+    setGlassesPending(Date.now());
+    await fetch("/api/glasses/command", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "photo" }) }).catch(() => setGlassesPending(null));
+  };
+  useEffect(() => {
+    if (!glassesPending) return;
+    const t = setTimeout(() => setGlassesPending(null), 45000);
+    return () => clearTimeout(t);
+  }, [glassesPending]);
   const [now, setNow] = useState(Date.now() / 1000);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -96,6 +106,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
       if (m?.type === "field_capture" || m?.type === "field") loadProject();
       // photos and questions from the glasses (or the phone page) appear in this conversation as they happen
       if (m?.type === "field_capture" && m.source && m.source !== "dashboard") {
+        setGlassesPending(null);
         setLastCap(m.capture);
         setMsgs((ms) => [...ms, { id: _id++, role: "user", capture: m.capture, text: "📷 photo from the glasses" }]);
       }
@@ -434,6 +445,20 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                   </button>
                 )}
                 {!rec.recording && (
+                  <button
+                    type="button"
+                    onClick={glassesPhoto}
+                    className={`h-11 px-3 rounded-full flex items-center gap-1.5 text-xs ${glassesPending ? "bg-sky-300/20 text-sky-100 animate-pulse" : "text-white/70 hover:bg-white/10"}`}
+                    title="take a photo with the glasses camera (our app), it appears here"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                      <circle cx="12" cy="13" r="3.5" />
+                    </svg>
+                    glasses photo
+                  </button>
+                )}
+                {!rec.recording && (
                   <button type="button" onClick={() => fileRef.current?.click()} className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center" title="add a photo of a label">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M12 5v14M5 12h14" />
@@ -461,6 +486,9 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                   </button>
                 )}
               </form>
+              {glassesPending && (
+                <div className="text-center text-xs text-sky-100 mt-2 animate-pulse">📷 taking a photo with the glasses… (first time: the app starts the camera, ~10 s)</div>
+              )}
               <div className="text-center text-xs text-white/50 mt-2">
                 {rec.error ? `Microphone: ${rec.error}` : "Answers come from Apertus and the SFS documents, checked by code. Verify with SFS technical support."}
               </div>

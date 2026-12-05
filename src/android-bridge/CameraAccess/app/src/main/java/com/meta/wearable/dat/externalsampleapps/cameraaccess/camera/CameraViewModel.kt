@@ -148,6 +148,26 @@ class CameraViewModel(
   // Glasses touchpad tap (Bluetooth play/pause): 1st tap photo, 2nd tap listen, 3rd tap send.
   private val helixTap = HelixTap(application) { viewModelScope.launch { onGlassesTap() } }
   private var lastPhotoAt = 0L
+  // Commands from the dashboard chat (📷 photo / listen / send), polled ~1/s.
+  private val commandJob =
+      viewModelScope.launch {
+        var last = -1
+        while (true) {
+          delay(900)
+          HelixClient.command(helixSettings.baseUrl, maxOf(last, 0)).onSuccess { c ->
+            if (last >= 0 && c.fresh && c.n > last) {
+              Log.d(HELIX_TAG, "dashboard command ${c.kind} #${c.n}")
+              when (c.kind) {
+                "photo" -> capturePhotoForHelix()
+                "listen" -> startVoiceAsk()
+                "send" -> finishAsk()
+              }
+            }
+            last = c.n
+          }
+        }
+      }
+
   // Answers asked on the dashboard (typed / space bar on the Mac) are spoken in the glasses too.
   private val dashboardVoiceJob =
       viewModelScope.launch {
@@ -738,7 +758,7 @@ class CameraViewModel(
   private fun onGlassesTap() {
     val s = _uiState.value
     if (!s.isStreaming) {
-      Log.d(HELIX_TAG, "tap ignored: not streaming")
+      capturePhotoForHelix() // starts the camera first
       return
     }
     when {
@@ -749,11 +769,37 @@ class CameraViewModel(
     }
   }
 
+  /** Session + preview running (starts them if needed; ~5-15 s the first time). */
+  private suspend fun ensureCameraLive(): Boolean {
+    if (_uiState.value.isStreaming && _uiState.value.hasReceivedFirstFrame) return true
+    _helix.update { it.copy(phase = HelixPhase.THINKING, error = null, answer = null) }
+    if (!_uiState.value.hasSession) startSession()
+    var waited = 0
+    while (!_uiState.value.isSessionActive && waited < 15_000) {
+      delay(250)
+      waited += 250
+    }
+    if (!_uiState.value.isSessionActive) return false
+    if (!_uiState.value.hasStream) startStreaming()
+    waited = 0
+    while (!(_uiState.value.isStreaming && _uiState.value.hasReceivedFirstFrame) && waited < 20_000) {
+      delay(250)
+      waited += 250
+    }
+    return _uiState.value.isStreaming
+  }
+
   private fun capturePhotoForHelix() {
-    if (_uiState.value.isCapturingPhoto) return
+    if (_uiState.value.isCapturingPhoto || _helix.value.phase == HelixPhase.LISTENING) return
     helixVoice.stop()
     helixJob =
         viewModelScope.launch {
+          if (!ensureCameraLive()) {
+            _helix.update {
+              it.copy(phase = HelixPhase.FAILED, error = "Glasses camera not ready: check the glasses are connected, then try again.")
+            }
+            return@launch
+          }
           val bitmap = grabPhoto() ?: return@launch
           lastPhotoAt = System.currentTimeMillis()
           sendToHelix(bitmap, null)
@@ -1052,6 +1098,7 @@ class CameraViewModel(
     helixJob?.cancel()
     helixVoice.stop()
     dashboardVoiceJob.cancel()
+    commandJob.cancel()
     helixTap.release()
     framePump.close()
     clearStreamResources()

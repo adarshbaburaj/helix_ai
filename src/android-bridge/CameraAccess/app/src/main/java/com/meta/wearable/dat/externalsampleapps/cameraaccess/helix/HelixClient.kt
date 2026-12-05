@@ -194,6 +194,19 @@ object HelixClient {
         }
       }
 
+  data class GlassesCommand(val n: Int, val kind: String?, val fresh: Boolean)
+
+  /** GET /api/glasses/command?after=: the newest dashboard command (photo / listen / send). */
+  suspend fun command(baseUrl: String, after: Int): Result<GlassesCommand> =
+      withContext(Dispatchers.IO) {
+        runCatching {
+          val (code, body) = get("${baseUrl.trimEnd('/')}/api/glasses/command?after=$after", 4_000)
+          if (code !in 200..299) error("HTTP $code")
+          val o = JSONObject(body)
+          GlassesCommand(o.optInt("n"), o.optString("kind").ifBlank { null }, o.optBoolean("fresh"))
+        }
+      }
+
   private fun readBody(conn: HttpURLConnection, code: Int): String {
     val stream = if (code in 200..299) conn.inputStream else conn.errorStream
     return stream?.bufferedReader()?.use { it.readText() } ?: ""

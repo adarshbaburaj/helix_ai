@@ -176,6 +176,26 @@ def exists(item: str) -> dict:
             "citations": [cite(r["src_doc"], r["src_page"], r["row_text"]) for r in keep.values()]}
 
 
+def length_alternatives(code: str, want: float) -> tuple[str, list[dict]]:
+    """What to offer for a length that does not exist: ('above', [longest]) | ('below', [shortest]) |
+    ('inside', [nearest]) | ('tie', [shorter, longer]) (both neighbours equally near)."""
+    rows = [r for r in variants_raw(code) if r.get("length_mm") is not None]
+    if not rows:
+        return "none", []
+    hi = max(rows, key=lambda r: r["length_mm"])
+    lo = min(rows, key=lambda r: r["length_mm"])
+    if want > hi["length_mm"]:
+        return "above", [hi]
+    if want < lo["length_mm"]:
+        return "below", [lo]
+    below = max((r for r in rows if r["length_mm"] < want), key=lambda r: r["length_mm"])
+    above = min((r for r in rows if r["length_mm"] > want), key=lambda r: r["length_mm"])
+    db, da = want - below["length_mm"], above["length_mm"] - want
+    if db == da:
+        return "tie", [below, above]
+    return "inside", [below if db < da else above]
+
+
 def lookup_matno(matno: str) -> dict:
     """Search product-sheet Mat.-Nr. and catalogue Art.-Nr. Each hit: the variant row (if the item is in a product sheet)
     plus 'kind' (sheet_matno | catalogue_artno), 'catalogue', and the number's own source row."""

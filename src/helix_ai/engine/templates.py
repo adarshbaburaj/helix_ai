@@ -170,30 +170,44 @@ def _policy(ro, fb, lang):
     return s, ids, "no_answer"
 
 
+def _length_alternatives(d: dict, want: float, lang: str) -> list[str]:
+    """Above the documented range → the longest version; below → the shortest; inside → the nearest length
+    (both neighbours when equally near). Dev/DBQ: 'nearest' used to name the second-longest above the range."""
+    L = W[lang]
+    case, rows = T.length_alternatives(d["code"], want)
+    v = lambda r: f"{r['item']}, {L['matno']} {r['mat_no']} ({L['pu'].format(n=r['packing_unit'])})"  # noqa: E731
+    vde = lambda r: f"{r['item']} mit {L['matno']} {r['mat_no']} ({L['pu'].format(n=r['packing_unit'])})"  # noqa: E731
+    if case in ("above", "below", "inside"):
+        r = rows[0]
+        return [{"above": {"de": f"Die längste Ausführung ist {vde(r)}.", "en": f"The longest version is {v(r)}.",
+                           "fr": f"La version la plus longue est la {v(r)}.", "it": f"La versione più lunga è la {v(r)}."},
+                 "below": {"de": f"Die kürzeste Ausführung ist {vde(r)}.", "en": f"The shortest version is {v(r)}.",
+                           "fr": f"La version la plus courte est la {v(r)}.", "it": f"La versione più corta è la {v(r)}."},
+                 "inside": {"de": f"Die nächstliegende dokumentierte Länge ist {vde(r)}.",
+                            "en": f"The nearest documented length is {v(r)}.",
+                            "fr": f"La longueur documentée la plus proche est la {v(r)}.",
+                            "it": f"La lunghezza documentata più vicina è la {v(r)}."}}[case][lang]]
+    if case == "tie":
+        x, y = rows
+        return [{"de": f"Gleich nah liegen {vde(x)} und {vde(y)}.",
+                 "en": f"Equally near are {v(x)} and {v(y)}.",
+                 "fr": f"Les longueurs documentées les plus proches sont la {v(x)} et la {v(y)}.",
+                 "it": f"Le lunghezze documentate più vicine sono la {v(x)} e la {v(y)}."}[lang]]
+    return []
+
+
 def _false_premise(ro, fb, lang):
     s, ids = [], []
     for m in ro.ent["missing_items"]:
         d = T.exists(m["asked"])["data"]
         if not d.get("code") or not d.get("longest"):
             return None
-        hi = d["longest"]
-        near = [n for n in d.get("nearest", []) if n["item"] != hi["item"]]
-        L = W[lang]
         a, c, mm = m["asked"], d["code"], _len(m["length_mm"])
         s.append({"de": f"Eine {a} gibt es nicht: {mm} mm ist keine dokumentierte Länge der {c}.",
                   "en": f"{a} does not exist: {mm} mm is not a documented length of {c}.",
                   "fr": f"La {a} n'existe pas : {mm} mm n'est pas une longueur documentée de la {c}.",
                   "it": f"La {a} non esiste: {mm} mm non è una lunghezza documentata della {c}."}[lang])
-        s.append({"de": f"Die längste Ausführung ist {hi['item']} mit {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])}).",
-                  "en": f"The longest version is {hi['item']}, {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])}).",
-                  "fr": f"La version la plus longue est la {hi['item']}, {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])}).",
-                  "it": f"La versione più lunga è la {hi['item']}, {L['matno']} {hi['mat_no']} ({L['pu'].format(n=hi['packing_unit'])})."}[lang])
-        if near and near[0]["length_mm"] < hi["length_mm"]:
-            n = near[0]
-            s.append({"de": f"Die nächstliegende dokumentierte Länge ist {n['item']} ({L['matno']} {n['mat_no']}).",
-                      "en": f"The nearest documented length is {n['item']} ({L['matno']} {n['mat_no']}).",
-                      "fr": f"La longueur documentée la plus proche est la {n['item']} ({L['matno']} {n['mat_no']}).",
-                      "it": f"La lunghezza documentata più vicina è la {n['item']} ({L['matno']} {n['mat_no']})."}[lang])
+        s += _length_alternatives(d, m["length_mm"], lang)
         ids += [f["id"] for f in fb.items if f.get("doc_id") and f["kind"] == "registry"]
     for mn in ro.ent["unknown_matnos"]:
         s.append({"de": f"Die Nummer {mn} kommt in keiner Sortimentstabelle der Unterlagen vor (weder als Materialnummer im "

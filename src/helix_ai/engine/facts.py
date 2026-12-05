@@ -225,14 +225,16 @@ def build(route) -> FactBook:
             fb.add(f"{m['asked']} does not exist: {_fmt_len(m['length_mm'])} mm is not a documented length of {d['code']}. "
                    f"Documented lengths: {', '.join(_fmt_len(x) for x in d['available_lengths_mm'])} mm.",
                    {"doc_id": hi["src_doc"], "page": hi["src_page"], "quote": hi["row_text"]} if hi else None)
-            if hi:
-                fb.add(f"The longest documented item is {hi['item']}, material no. {hi['mat_no']} (packing unit {hi['packing_unit']} pieces).",
-                       {"doc_id": hi["src_doc"], "page": hi["src_page"], "quote": hi["row_text"]})
-            near = [n for n in d.get("nearest", []) if n is not hi]
-            if near:
-                n = near[0]
-                fb.add(f"The nearest documented length is {n['item']}, material no. {n['mat_no']}.",
+            case, alts = T.length_alternatives(d["code"], m["length_mm"])
+            label = {"above": "The longest documented item (nearest to the asked length) is",
+                     "below": "The shortest documented item (nearest to the asked length) is",
+                     "inside": "The nearest documented length is", "tie": "Equally near documented length:"}
+            for n in alts:
+                fb.add(f"{label[case]} {n['item']}, material no. {n['mat_no']} (packing unit {n['packing_unit']} pieces).",
                        {"doc_id": n["src_doc"], "page": n["src_page"], "quote": n["row_text"]})
+            if hi and case != "above":
+                fb.add(f"The longest documented item is {hi['item']}, material no. {hi['mat_no']}.",
+                       {"doc_id": hi["src_doc"], "page": hi["src_page"], "quote": hi["row_text"]})
             fb.add("Do not give a material number for the non-existent item.", kind="policy")
             fb.viz = {"type": "product_table", "keys": [d["code"]], "ghost": m["asked"], "ghost_length": m["length_mm"],
                       "highlight": [hi["item"]] if hi else []}

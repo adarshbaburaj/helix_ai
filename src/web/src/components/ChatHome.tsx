@@ -132,7 +132,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
       const typing = (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") && !!el.value; // space in an empty box = talk
       if (e.code === "Space" && !e.repeat && !typing && el?.tagName !== "SELECT" && !rec.recording && !rec.arming) {
         e.preventDefault();
-        rec.start();
+        talk();
       }
     };
     const up = (e: KeyboardEvent) => {
@@ -155,6 +155,14 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
     loadProject();
   };
 
+  const talk = () => {
+    const a = audioRef.current;
+    if (a && !a.paused) {
+      a.pause();
+      setSpeaking(null);
+      setTimeout(() => rec.start(), 200); // let the speaker go quiet before the mic opens
+    } else rec.start();
+  };
   const play = (id: number, url: string) => {
     audioRef.current?.pause();
     const a = new Audio(url);
@@ -407,6 +415,25 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                   }}
                 />
                 {!rec.recording && (
+                  <button
+                    type="button"
+                    onClick={() => setSpeakOn(!speakOn)}
+                    className={`h-11 px-3 rounded-full flex items-center gap-1.5 text-xs ${speakOn ? "bg-amber-300/20 text-amber-200" : "text-white/55 hover:bg-white/10"}`}
+                    title={speakOn ? "answers are read aloud: click to switch off" : "answers are silent: click to read them aloud"}
+                  >
+                    {speakOn ? (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+                      </svg>
+                    ) : (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M11 5 6 9H2v6h4l5 4zM22 9l-6 6M16 9l6 6" />
+                      </svg>
+                    )}
+                    {speakOn ? "read aloud" : "silent"}
+                  </button>
+                )}
+                {!rec.recording && (
                   <button type="button" onClick={() => fileRef.current?.click()} className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center" title="add a photo of a label">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                       <path d="M12 5v14M5 12h14" />
@@ -422,7 +449,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                 ) : (
                   <button
                     type="button"
-                    onClick={() => (rec.recording ? rec.stop() : rec.start())}
+                    onClick={() => (rec.recording ? rec.stop() : talk())}
                     className={`relative w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-40 ${rec.recording ? "bg-amber-300 text-zinc-900" : "hover:bg-white/10"}`}
                     title={rec.recording ? "send" : "talk (or hold space)"}
                   >

@@ -184,7 +184,7 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
             with AM.track() as usage:
                 res = pipeline.ask(q, lang)
             try:
-                mid = AM.store(q, lang, res, user, t_s=round(time.perf_counter() - t, 3), usage=usage)
+                mid = AM.store(q, lang, res, user, t_s=round(time.perf_counter() - t, 3), usage=usage, defer_vec=True)
             except Exception:  # noqa: BLE001
                 mid = None
             if mid:

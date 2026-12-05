@@ -137,7 +137,8 @@ def lookup(question: str, lang: str, count: bool = True) -> dict | None:
     sig = json.dumps(signature(question), sort_keys=True)
     st = stamp()
     with _lock:
-        rows = _db().execute("SELECT * FROM qa WHERE lang=? AND signature=? AND stamp=? AND wrong=0 AND unclear<=helpful",
+        rows = _db().execute("SELECT * FROM qa WHERE lang=? AND signature=? AND stamp=? AND wrong=0 AND unclear<=helpful "
+                             "AND vec IS NOT NULL",
                              (lang, sig, st)).fetchall()
     if not rows:
         return None
@@ -161,7 +162,10 @@ def lookup(question: str, lang: str, count: bool = True) -> dict | None:
             "t_lookup_s": round(time.perf_counter() - t0, 3)}
 
 
-def store(question: str, lang: str, res: dict, asked_by: str, t_s: float | None = None, usage: dict | None = None) -> int | None:
+def store(question: str, lang: str, res: dict, asked_by: str, t_s: float | None = None, usage: dict | None = None,
+          defer_vec: bool = False) -> int | None:
+    """Insert the answer; with defer_vec the question embedding (~0.1 s) is computed in the background, so the reply
+    is not delayed (the entry becomes reusable a moment later)."""
     if not eligible(res):
         return None
     keep = {k: res.get(k) for k in ("question", "lang", "outcome", "answer", "text", "voice", "citations", "confidence",
@@ -171,10 +175,21 @@ def store(question: str, lang: str, res: dict, asked_by: str, t_s: float | None 
         cur = _db().execute("INSERT INTO qa (ts, asked_by, lang, question, signature, vec, result, stamp, t_s, llm_calls, "
                             "tokens_in, tokens_out, model) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (time.time(), asked_by, lang, question, json.dumps(signature(question), sort_keys=True),
-                             _vec(question).tobytes(), json.dumps(keep, ensure_ascii=False), stamp(), t_s,
+                             None if defer_vec else _vec(question).tobytes(), json.dumps(keep, ensure_ascii=False), stamp(), t_s,
                              u.get("calls"), u.get("in"), u.get("out"), (res.get("route") or {}).get("model")))
         _db().commit()
-        return cur.lastrowid
+        qid = cur.lastrowid
+    if defer_vec:
+        def _fill():
+            try:
+                v = _vec(question).tobytes()
+                with _lock:
+                    _db().execute("UPDATE qa SET vec=? WHERE id=?", (v, qid))
+                    _db().commit()
+            except Exception:  # noqa: BLE001
+                pass
+        threading.Thread(target=_fill, daemon=True).start()
+    return qid
 
 
 def record_reuse(qa_id: int, by: str, t_s: float, similarity: float, question: str) -> None:
@@ -190,7 +205,7 @@ def attach_followup(prev_qa_id: int | None, prev_ts: float | None, question: str
         return
     with _lock:
         row = _db().execute("SELECT vec, unclear FROM qa WHERE id=?", (prev_qa_id,)).fetchone()
-    if row is None:
+    if row is None or row["vec"] is None:
         return
     # only a question about the same thing (or any question after an "unclear"), not the next unrelated topic
     related = float(np.dot(_vec(question), np.frombuffer(row["vec"], dtype=np.float32))) >= FOLLOWUP_SIM
@@ -263,7 +278,8 @@ def graph(sim_edge: float = 0.80) -> dict:
             if ci.get("doc_title"):
                 lab = f"{ci['doc_title']}" + (f" p. {ci['page']}" if ci.get("page") else "")
                 edges.append({"s": qid, "t": node(f"d:{lab}", "source", lab), "kind": "cites"})
-        vecs[qid] = np.frombuffer(q["vec"], dtype=np.float32)
+        if q["vec"] is not None:
+            vecs[qid] = np.frombuffer(q["vec"], dtype=np.float32)
     ids = list(vecs)
     for i, a in enumerate(ids):
         for b in ids[i + 1:]:

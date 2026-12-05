@@ -1,6 +1,7 @@
 # Handover: state of helix_ai on Sat 5 Dec 2026, 06:30 CET
 
 Read this first in a new session or after switching accounts, then CLAUDE.md and docs/SPEC.md.
+**Latest full picture (09:05): `docs/system_overview.md`** (glasses runbook, architecture, all results, plan).
 Deadline: submit on sprintd by **14:30** (target 14:00); pitch 15:00. Team tiktik (Adarsh Baburaj, Joel).
 
 ## 1. What a new session needs locally (not in git)

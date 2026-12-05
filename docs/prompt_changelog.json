@@ -770,5 +770,27 @@
     "reason": "SFS requirement: answer in the user's language",
     "change": "eval/judge.py: an answer clearly in another language than the question gets at most correctness 1. Enforced in code (language_cap: stopword / language-only-word vote, needs >= 4 points and twice the runner-up; bare numbers, codes and one-liners are never capped). The LLM prompt is the v2 prompt unchanged (JUDGE_SYSTEM = JUDGE_SYSTEM_V2). A prompt-only rule was tried first and dropped: the 70B ignored it on an English answer to an Italian question (DBQ-139, L2) and gave 0 with an invented reason on a French one (DBQ-084, old L4).",
     "results": "Ladder (stored answers, no new LLM calls for rows judged by v2): 14 verdicts capped from 2 to 1, all on DBQ (L1 6, L2 6, L4 2: DBQ-099, DBQ-115, Italian questions answered in English); each of the 14 checked by hand as a real language mismatch. Dev: no change. Test is not re-judged; the final test run uses this judge."
+  },
+  {
+    "run": "20261205_050738_dev",
+    "split": "dev",
+    "tag": "not_intended template: install verbs no longer veto it (DBQ-099/115 IT answered in EN)",
+    "judge": true,
+    "n": 20,
+    "outcome_accuracy": 0.9,
+    "correct_2": 0.85,
+    "correctness_mean": 1.8,
+    "must_have_recall": 0.94,
+    "must_not_violations": 0,
+    "src_doc_accuracy": 1.0,
+    "src_page_accuracy": 1.0,
+    "src_doc_accuracy_ext": 0.7647058823529411,
+    "src_page_accuracy_ext": 0.6470588235294118,
+    "latency_p50_s": 0.22,
+    "latency_p95_s": 7.7,
+    "verifier_claims_dropped": 8,
+    "verifier_repairs": 1,
+    "no_llm_share": 0.45,
+    "llm_timeouts_70b": 0
   }
 ]

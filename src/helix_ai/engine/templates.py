@@ -129,7 +129,10 @@ def certain(ro, question: str) -> bool:
     if i == "select":  # build-up selection: the registry's combination table answers it completely
         return not (INSTALL.search(question) or COMPARE.search(question) or PULLT.search(question) or
                     PREDRILL.search(question) or WHY_Q.search(question))
-    others = [INSTALL, COMPARE, BUILDUP, COMBINE_Q, PREDRILL, SAME_MAT, DESIGN] + ([] if i in ("pullthrough", "not_intended") else [PULLT])
+    # "may I install / posare / poser / montieren X on Y" IS the not_intended question: the install verbs don't veto it
+    # (DBQ-099/115: 'Posso posare la LBS-8,0 su …' fell to the 8B, which answered in English)
+    others = ([] if i == "not_intended" else [INSTALL]) + [COMPARE, BUILDUP, COMBINE_Q, PREDRILL, SAME_MAT, DESIGN] + \
+        ([] if i in ("pullthrough", "not_intended") else [PULLT])
     if any(r.search(question) for r in others) or WHY_Q.search(question):
         return False
     if i == "false_premise":

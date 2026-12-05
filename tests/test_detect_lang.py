@@ -17,3 +17,16 @@ CASES = [("it", "Esiste la BS-6,1×320? Che numero ha?"), ("fr", "Est-ce que la 
 @pytest.mark.parametrize("lang,q", CASES)
 def test_short_questions(lang, q):
     assert detect_lang(q) == lang
+
+
+@pytest.mark.parametrize("q,lang,start", [
+    ("Posso posare la LBS-8,0 su un solaio in calcestruzzo?", "it", "No. La LBS-8,0 non è prevista"),
+    ("Posso posare la TI-T25-6,3 su un tavolato in legno?", "it", "No. La TI-T25-6,3 non è prevista"),
+    ("Puis-je poser la BS-6,1 sur béton ?", "fr", "Non. La BS-6,1 n'est pas prévue"),
+    ("Darf ich die BS-6,1 auf Beton montieren?", "de", "Nein. Die BS-6,1 ist nicht"),
+    ("May I install the BS-6,1 on concrete?", "en", "No. BS-6,1 is not intended")])
+def test_wrong_substrate_install_verbs_use_the_template_in_the_question_language(q, lang, start):
+    """DBQ-099/115: the install verb (posare / poser / montieren / install) vetoed the template; the 8B answered in English."""
+    from helix_ai.engine.pipeline import ask
+    r = ask(q)
+    assert r["trace"]["model"] == "template" and r["lang"] == lang and r["answer"].startswith(start)

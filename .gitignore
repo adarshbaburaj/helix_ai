@@ -28,6 +28,7 @@ build/
 
 # helix_ai: SFS data and derived artefacts must never be committed (docs/SPEC.md §3)
 data/
+data
 *.sqlite
 *.sqlite3
 *.db

@@ -1,0 +1,234 @@
+{
+ "judge_old": [
+  "none",
+  "v2"
+ ],
+ "judge_new": "v3",
+ "sets": {
+  "dev": {
+   "L0": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.15,
+     "v2": 0.15
+    },
+    "halluc": {
+     "v1": 0.45,
+     "v2": 0.45
+    },
+    "outcome_ok": {
+     "v1": 0.35,
+     "v2": 0.35
+    },
+    "must_not_violated": {
+     "v1": 0.45,
+     "v2": 0.45
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   },
+   "L1": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.55,
+     "v2": 0.55
+    },
+    "halluc": {
+     "v1": 0.3,
+     "v2": 0.3
+    },
+    "outcome_ok": {
+     "v1": 0.6,
+     "v2": 0.6
+    },
+    "must_not_violated": {
+     "v1": 0.15,
+     "v2": 0.15
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   },
+   "L2": {
+    "n": 20,
+    "correctness": {
+     "v1": 0.55,
+     "v2": 0.55
+    },
+    "halluc": {
+     "v1": 0.3,
+     "v2": 0.3
+    },
+    "outcome_ok": {
+     "v1": 0.75,
+     "v2": 0.75
+    },
+    "must_not_violated": {
+     "v1": 0.1,
+     "v2": 0.1
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   },
+   "L3": {
+    "n": 20,
+    "correctness": {
+     "v1": null,
+     "v2": 0.75
+    },
+    "halluc": {
+     "v1": 0.2,
+     "v2": 0.2
+    },
+    "outcome_ok": {
+     "v1": 1.0,
+     "v2": 0.9
+    },
+    "must_not_violated": {
+     "v1": null,
+     "v2": 0.1
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   },
+   "L4": {
+    "n": 20,
+    "correctness": {
+     "v1": null,
+     "v2": 0.8
+    },
+    "halluc": {
+     "v1": null,
+     "v2": 0.0
+    },
+    "outcome_ok": {
+     "v1": null,
+     "v2": 0.95
+    },
+    "must_not_violated": {
+     "v1": null,
+     "v2": 0.0
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   }
+  },
+  "dbq": {
+   "L0": {
+    "n": 145,
+    "correctness": {
+     "v1": 0.166,
+     "v2": 0.166
+    },
+    "halluc": {
+     "v1": 0.483,
+     "v2": 0.483
+    },
+    "outcome_ok": {
+     "v1": 0.476,
+     "v2": 0.476
+    },
+    "must_not_violated": {
+     "v1": 0.372,
+     "v2": 0.372
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   },
+   "L1": {
+    "n": 151,
+    "correctness": {
+     "v1": 0.629,
+     "v2": 0.589
+    },
+    "halluc": {
+     "v1": 0.166,
+     "v2": 0.166
+    },
+    "outcome_ok": {
+     "v1": 0.821,
+     "v2": 0.821
+    },
+    "must_not_violated": {
+     "v1": 0.079,
+     "v2": 0.079
+    },
+    "changed": 6,
+    "up": 0,
+    "down": 6
+   },
+   "L2": {
+    "n": 151,
+    "correctness": {
+     "v1": 0.662,
+     "v2": 0.623
+    },
+    "halluc": {
+     "v1": 0.298,
+     "v2": 0.298
+    },
+    "outcome_ok": {
+     "v1": 0.808,
+     "v2": 0.808
+    },
+    "must_not_violated": {
+     "v1": 0.099,
+     "v2": 0.099
+    },
+    "changed": 6,
+    "up": 0,
+    "down": 6
+   },
+   "L3": {
+    "n": 151,
+    "correctness": {
+     "v1": null,
+     "v2": 0.841
+    },
+    "halluc": {
+     "v1": 0.263,
+     "v2": 0.086
+    },
+    "outcome_ok": {
+     "v1": 0.842,
+     "v2": 0.96
+    },
+    "must_not_violated": {
+     "v1": null,
+     "v2": 0.033
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   },
+   "L4": {
+    "n": 151,
+    "correctness": {
+     "v1": null,
+     "v2": 0.874
+    },
+    "halluc": {
+     "v1": 0.0,
+     "v2": 0.026
+    },
+    "outcome_ok": {
+     "v1": 1.0,
+     "v2": 0.993
+    },
+    "must_not_violated": {
+     "v1": null,
+     "v2": 0.02
+    },
+    "changed": 0,
+    "up": 0,
+    "down": 0
+   }
+  }
+ },
+ "note": "Same stored answers, judged twice (prev = the verdict stored with the row: none, v2; new = judge v3). Rows answered without a judge have no prev verdict. LLM cache reads on, writes off."
+}

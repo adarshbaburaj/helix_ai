@@ -369,9 +369,6 @@ VERSION_NOTES = {
     "L2": "b129563 vs 4b38edb: only index/search.py query-vector memoisation (behaviour-neutral); 8 rows re-answered "
           "after HTTP 403, 1 for the rebuilt DBQ-095",
     "L1": "b129563 vs 4b38edb: BM25 and the simple prompt unchanged; 1 row re-answered for the rebuilt DBQ-095",
-    "L3": "NOT rerun after the engine fixes: 150 DBQ + 20 dev rows from b129563 (before the router, template, language, "
-          "verifier and registry fixes of 5 Dec), 1 row (rebuilt DBQ-095) from 4b38edb",
-    "L4": "2880a2b (DBQ, answered by session 1) and 4b38edb (dev): no src difference between the two",
 }
 
 

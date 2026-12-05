@@ -20,7 +20,7 @@ def _ws(s: str) -> str:
 
 def evidence_corpus(facts: list[dict], pages: list[dict], question: str) -> dict:
     texts = {f["id"]: f["text"] + "\n" + (f.get("quote") or "") for f in facts}
-    texts.update({p["id"]: p["text"] + "\n" + p.get("plain", "") for p in pages})
+    texts.update({p["id"]: p["text"] + "\n" + p.get("plain", "") + "\n" + (p.get("citation") or "") for p in pages})
     allnum = set()
     for t in texts.values():
         allnum |= numbers_in(t)
@@ -296,3 +296,39 @@ def strip_misattributed(ans: dict, v: dict) -> dict:
     text = re.sub(r"\s+([.,;])", r"\1", text)
     text = re.sub(r",\s*,", ",", text)
     return {**ans, "answer": text.strip(), "confidence": "low"}
+
+
+# --- sentence grounding ------------------------------------------------------------------------------------------
+# A number with a physical unit must come from a passage about the thing the sentence (or, failing that, the question)
+# is about. Seen dev FS-X04: "Arbeit bei Temperaturen über +5° C" in an isotak answer; the 5 °C is from the isoweld-B
+# instructions, also in the evidence, so the global number check passed. Only unit-bearing values are judged
+# (temperatures, lengths, forces, speeds, battery, percentages); counts, years and page numbers are not.
+UNIT_NUM = re.compile(r"[+-]?\s?(\d+(?:[.,]\d+)?)\s?(?:°\s?C|mm|cm|kN|N\b|V\b|Ah|W\b|U/min|rpm|1/min|tr/min|giri/min|%|kg|m²|m2\b)", re.I)
+
+
+def _anchors(sentence: str, ent: dict) -> list[str]:
+    own = [m.group(0) for m in CODE_RE.finditer(sentence)]
+    own += [s for s in (ent.get("systems") or []) if s.lower() in sentence.lower()]
+    if own:
+        return own
+    return list(dict.fromkeys((ent.get("codes") or []) + (ent.get("items") or []) + (ent.get("systems") or [])))
+
+
+def ground_sentences(answer: str, facts: list[dict], pages: list[dict], question: str, ent: dict) -> tuple[str, list[dict]]:
+    """Drop each sentence whose unit-bearing value is not found in an evidence item that also names the sentence's
+    product/system (its own codes, else the question's). No anchors known: nothing is judged."""
+    items = [_ws(f["text"] + " " + (f.get("quote") or "")) for f in facts]
+    items += [_ws(p["text"] + " " + p.get("plain", "") + " " + (p.get("citation") or "")) for p in pages]
+    qn = numbers_in(question)
+    keep, removed = [], []
+    for sent in sentences(answer or ""):
+        vals = {numbers_in(m.group(1)).pop() for m in UNIT_NUM.finditer(sent) if numbers_in(m.group(1))} - qn - TRIVIAL
+        anchors = [_ws(a) for a in _anchors(sent, ent)] if vals else []
+        if vals and anchors:
+            about = [t for t in items if any(a in t for a in anchors)]
+            bad = sorted(n for n in vals if not any(n in numbers_in(t) for t in about))
+            if bad:
+                removed.append({"sentence": sent, "values": bad, "anchors": anchors})
+                continue
+        keep.append(sent)
+    return (" ".join(keep) if removed else answer), removed

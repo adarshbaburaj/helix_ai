@@ -395,10 +395,15 @@ def _not_intended(ro, fb, lang):
 
 
 def _by_substrate(ro, fb, lang):
+    from .facts import FLAT_ROOF
     sub = ro.ent["substrate"]
     d = T.by_substrate(sub)["data"]["by_source"]
-    ov, ps = d["overview"], [c for c in d["product_sheet"] if c not in d["overview"]]
-    if not (ov or ps):
+    ov = d["overview"]
+    cat = [c for c in d.get("catalogue", []) if c not in ov]
+    ps = [c for c in d["product_sheet"] if c not in ov and c not in cat]
+    if FLAT_ROOF.search(ro.ent.get("_question") or "") and (ov or cat):
+        ps = []  # same rule as facts.build: a flat-roof question gets only overview + flat-roof catalogue
+    if not (ov or cat or ps):
         return None
     S = SUB[lang][sub]
     s = []
@@ -407,15 +412,20 @@ def _by_substrate(ro, fb, lang):
                   "en": f"Fasteners documented for {S} in the System and Product Overview: {', '.join(ov)}.",
                   "fr": f"Fixations documentées pour {S} dans la vue d'ensemble des systèmes et produits : {', '.join(ov)}.",
                   "it": f"Fissaggi documentati per {S} nella panoramica sistemi e prodotti: {', '.join(ov)}."}[lang])
+    if cat:
+        s.append({"de": f"{'Zusätzlich führt der' if ov else 'Der'} Flachdach-Katalog 2025 (Produktindex) für {S}: {', '.join(cat)}.",
+                  "en": f"{'In addition, the' if ov else 'The'} Flachdach-Katalog 2025 (product index) lists for {S}: {', '.join(cat)}.",
+                  "fr": f"{'En outre, le' if ov else 'Le'} Flachdach-Katalog 2025 (index des produits) indique pour {S} : {', '.join(cat)}.",
+                  "it": f"{'Inoltre, il' if ov else 'Il'} Flachdach-Katalog 2025 (indice prodotti) indica per {S}: {', '.join(cat)}."}[lang])
     if ps:
         s.append({"de": f"Weitere Produkte, deren Produktdatenblatt {S} als Untergrund nennt: {', '.join(ps)}.",
                   "en": f"Further products whose product sheets list {S} as substrate: {', '.join(ps)}.",
                   "fr": f"Autres produits dont la fiche produit mentionne le support {S} : {', '.join(ps)}.",
                   "it": f"Altri prodotti la cui scheda prodotto indica {S} come supporto: {', '.join(ps)}."}[lang])
-    s.append({"de": "Die Liste umfasst die Produktdatenblätter und die Übersicht im Dokumentenbestand, nicht zwingend das gesamte Verkaufssortiment.",
-              "en": "The list covers the product sheets and the overview in the document set and may not be the complete sales range.",
-              "fr": "La liste couvre les fiches produit et la vue d'ensemble de la documentation et peut ne pas représenter toute la gamme de vente.",
-              "it": "L'elenco comprende le schede prodotto e la panoramica della documentazione e potrebbe non essere l'intera gamma di vendita."}[lang])
+    s.append({"de": "Die Liste umfasst die Produktdatenblätter, die Übersicht und den Katalog im Dokumentenbestand, nicht zwingend das gesamte Verkaufssortiment.",
+              "en": "The list covers the product sheets, the overview and the catalogue in the document set and may not be the complete sales range.",
+              "fr": "La liste couvre les fiches produit, la vue d'ensemble et le catalogue de la documentation et peut ne pas représenter toute la gamme de vente.",
+              "it": "L'elenco comprende le schede prodotto, la panoramica e il catalogo della documentazione e potrebbe non essere l'intera gamma di vendita."}[lang])
     ids = [f["id"] for f in fb.items if f.get("doc_id")]
     return s, ids, "answer"
 

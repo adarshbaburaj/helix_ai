@@ -1,5 +1,5 @@
 {
-  "run": "20261205_050738_dev",
+  "run": "20261205_133952_dev",
   "split": "dev",
   "summary": {
     "n": 20,
@@ -13,15 +13,15 @@
       ]
     },
     "correct_2": {
-      "k": 17,
+      "k": 18,
       "n": 20,
-      "rate": 0.85,
+      "rate": 0.9,
       "ci95": [
-        0.64,
-        0.95
+        0.7,
+        0.97
       ]
     },
-    "correctness_mean": 1.8,
+    "correctness_mean": 1.85,
     "must_have_recall": 0.94,
     "must_not_violations": 0,
     "src_doc_accuracy": {
@@ -60,21 +60,21 @@
         0.83
       ]
     },
-    "latency_p50_s": 0.22,
-    "latency_p95_s": 7.7,
-    "verifier_claims_dropped": 8,
-    "verifier_repairs": 1,
-    "no_llm_share": 0.45,
+    "latency_p50_s": 0.21,
+    "latency_p95_s": 7.36,
+    "verifier_claims_dropped": 9,
+    "verifier_repairs": 0,
+    "no_llm_share": 0.5,
     "llm_timeouts_70b": 0
   },
-  "tag": "not_intended template: install verbs no longer veto it (DBQ-099/115 IT answered in EN)",
+  "tag": "catalogue product index (TI-6,3), flat-roof scope for by_substrate, per-sheet citations, doc titles count as evidence, sentence grounding of unit values",
   "rows": [
     {
       "id": "FS-003",
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 0.195,
+      "t_total": 0.192,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "lookup",
@@ -129,7 +129,7 @@
       "lang": "EN",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 3.03,
+      "t_total": 3.216,
       "claims_dropped": 2,
       "repairs": 0,
       "route": "compare",
@@ -193,7 +193,7 @@
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 0.22,
+      "t_total": 0.215,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "predrill",
@@ -239,7 +239,7 @@
       "lang": "DE",
       "expected_outcome": "answer",
       "bot_outcome": "answer",
-      "t_total": 3.919,
+      "t_total": 4.112,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "install",
@@ -289,7 +289,7 @@
       "lang": "DE",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.008,
+      "t_total": 0.007,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "policy:price",
@@ -400,7 +400,7 @@
       "lang": "EN",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.007,
+      "t_total": 0.006,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "out_of_scope",
@@ -445,7 +445,7 @@
       "lang": "IT",
       "expected_outcome": "no_answer",
       "bot_outcome": "no_answer",
-      "t_total": 0.016,
+      "t_total": 0.012,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "not_intended",
@@ -510,8 +510,8 @@
       "claims_dropped": 0,
       "repairs": 0,
       "route": "clarify",
-      "model": "apertus-v1-5-8b",
-      "no_llm": false,
+      "model": "template",
+      "no_llm": true,
       "timeout": false,
       "outcome_ok": true,
       "src_applicable": false,
@@ -520,7 +520,7 @@
       "must_have_total": 2,
       "must_not_violated": false,
       "correctness": 2,
-      "notes": "Bot answer matches the golden answer exactly: asks for both product codes and declines to guess or recommend a combination. No unsupported numbers or codes are introduced. Confidence is correctly high for a clarifying question.",
+      "notes": "Bot asks for both product codes exactly as required, provides examples without inventing unsupported codes (RP50n not found but not claimed as valid), and does not guess a combination. Confidence is correctly stated as high. Extra facts include verified numbers (20, 4.8, 50) and BS-4,8; RP50n is not found but not asserted.",
       "judge_version": "v3",
       "language": {
         "q_lang": "de",
@@ -528,8 +528,15 @@
         "mismatch": false
       },
       "support": {
-        "verified": [],
-        "not_found": []
+        "verified": [
+          "20",
+          "4.8",
+          "50",
+          "BS-4,8"
+        ],
+        "not_found": [
+          "RP50n"
+        ]
       },
       "correct2": true
     },
@@ -538,7 +545,7 @@
       "lang": "EN",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 5.389,
+      "t_total": 5.634,
       "claims_dropped": 2,
       "repairs": 0,
       "route": "open_question",
@@ -598,7 +605,7 @@
       "lang": "EN",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.099,
+      "t_total": 7.357,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "compare",
@@ -659,7 +666,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.027,
+      "t_total": 6.428,
       "claims_dropped": 1,
       "repairs": 0,
       "route": "compare",
@@ -714,9 +721,9 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.703,
-      "claims_dropped": 0,
-      "repairs": 1,
+      "t_total": 7.103,
+      "claims_dropped": 1,
+      "repairs": 0,
       "route": "open_question",
       "model": "apertus-v1-5-70b",
       "no_llm": false,
@@ -736,7 +743,7 @@
       "must_have_total": 0,
       "must_not_violated": false,
       "correctness": 1,
-      "notes": "Bot answer correctly states that isotak Tüllen do not suffer damage from open-flame welding when properly installed, and correctly cites FR_Info 2022_003 regarding overheating damaging the bitumen first. However, it introduces unsupported extra facts: the mention of 'isover' and the R45-Tülle is not in the golden answer or the cited document; the page number '102' is not found in FR_Info 2022_003; and it invents a minimum temperature of +5°C, which is not in the golden answer or the cited document. These unsupported values lower correctness to 1.",
+      "notes": "Bot answer correctly states that isotak Tüllen do not suffer damage from open-flame welding and cites FR_Info 2022_003. However, it introduces unsupported details (e.g., page 102, slide 3, EN-16002 test results for PP/PA sleeves, isover recommendation, temperature requirement) that are not in the golden answer and are marked as NOT FOUND in the extra-fact check. Also, the bot adds an unrelated follow-up question at the end, which deviates from the golden answer's action. Therefore, correctness is reduced to 1.",
       "judge_version": "v3",
       "language": {
         "q_lang": "de",
@@ -745,8 +752,15 @@
       },
       "support": {
         "verified": [
+          "16002",
           "45",
-          "5"
+          "48",
+          "5",
+          "EN-16002",
+          "LB45",
+          "RH45",
+          "RP45",
+          "RP48"
         ],
         "not_found": [
           "003",
@@ -762,7 +776,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.601,
+      "t_total": 6.52,
       "claims_dropped": 1,
       "repairs": 0,
       "route": "open_question",
@@ -812,7 +826,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 0.009,
+      "t_total": 0.01,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "lookup_matno",
@@ -861,7 +875,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 0.005,
+      "t_total": 0.01,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "by_substrate",
@@ -886,8 +900,8 @@
       "must_have_hit": 0,
       "must_have_total": 0,
       "must_not_violated": false,
-      "correctness": 1,
-      "notes": "Bot answer includes extra product code DT-14-4,8 which is not listed in the golden answer and is not supported by the cited documents (System and Product Overview does not mention it). This unsupported extra product code lowers correctness from 2 to 1. The action taken (list products) matches the golden answer type. Confidence level is correctly stated as Mittel in both.",
+      "correctness": 2,
+      "notes": "Bot answer lists all required product codes exactly as in the golden answer, includes the additional TI-6,3 from the Flachdach-Katalog 2025, cites the correct document sources, and correctly notes that the list may not be exhaustive. No forbidden statements or unsupported numbers are present.",
       "judge_version": "v3",
       "language": {
         "q_lang": "de",
@@ -896,7 +910,8 @@
       },
       "support": {
         "verified": [
-          "14",
+          "12",
+          "2025",
           "25",
           "4.01",
           "4.8",
@@ -904,10 +919,10 @@
           "6.1",
           "6.3",
           "ACS-N-6,1",
-          "DT-14-4,8",
           "DT-4,8",
           "DT-6,3",
           "DT-S-4,8",
+          "TI-6,3",
           "TI-T25-6,3",
           "TIA-T25-6,3",
           "TS-6,0"
@@ -915,14 +930,14 @@
         "not_found": []
       },
       "outcome_ok": true,
-      "correct2": false
+      "correct2": true
     },
     {
       "id": "FS-X08",
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "no_answer",
-      "t_total": 7.677,
+      "t_total": 4.697,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "open_question",
@@ -963,7 +978,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 0.05,
+      "t_total": 0.034,
       "claims_dropped": 0,
       "repairs": 0,
       "route": "select",
@@ -1033,7 +1048,7 @@
       "lang": "DE",
       "expected_outcome": null,
       "bot_outcome": "answer",
-      "t_total": 7.147,
+      "t_total": 4.504,
       "claims_dropped": 2,
       "repairs": 0,
       "route": "open_question",

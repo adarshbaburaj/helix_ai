@@ -553,6 +553,13 @@ def build() -> dict:
     for r in matrix:
         subs.append({"code": r["fastener"], "substrate": r["substrate"], "status": "documented", "note": "overview matrix",
                      "source": "overview", "src_doc": r["src_doc"], "src_page": r["src_page"]})
+    # flat-roof catalogue product index (p.12): fasteners per substrate, incl. ones not in the overview (TI-6,3)
+    from . import catalogue_index
+    cat_doc = next((d[0] for d in docs.values() if str(d[6]).endswith(catalogue_index.REL.split("/")[-1])), None)
+    try:
+        subs += catalogue_index.rows_with_doc(did=cat_doc) if cat_doc else []
+    except Exception as e:  # noqa: BLE001  (layout change: keep the rest of the registry)
+        stats["catalogue_index_error"] = repr(e)[:200]
     from .predrill import parse_doc as parse_predrill
     root = settings.raw_dir / "SFS_HackApertus_Basel_2026"
     pdr = []

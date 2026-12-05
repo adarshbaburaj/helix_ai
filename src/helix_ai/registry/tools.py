@@ -273,7 +273,7 @@ def by_substrate(substrate: str, family: str = "fastener") -> dict:
     for r in rows:
         cits.setdefault((r["src_doc"], r["src_page"]), cite(r["src_doc"], r["src_page"], r["code"]))
     return {"data": {"substrate": substrate, "codes": codes,
-                     "by_source": {src: sorted({r["code"] for r in rows if r["source"] == src}) for src in ("overview", "product_sheet")}},
+                     "by_source": {src: sorted({r["code"] for r in rows if r["source"] == src}) for src in ("overview", "catalogue", "product_sheet")}},
             "citations": list(cits.values())}
 
 

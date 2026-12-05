@@ -303,6 +303,12 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
                 if v.get("misattributed"):
                     ans = V.strip_misattributed(ans, v)
                     trace["stripped_numbers"] = v["misattributed"]
+        # a unit value must come from a passage about the same product/system (not just anywhere in the evidence)
+        grounded, ungrounded = V.ground_sentences(ans.get("answer") or "", fb.items, pages, question, ro.ent)
+        if ungrounded and grounded.strip():
+            ans = {**ans, "answer": grounded}
+            v = {**v, "ungrounded": ungrounded}
+            trace["ungrounded"] = ungrounded
         # Mat.-Nr. vs Art.-Nr.: the label next to a 7-digit number must match the registry's type (fixed in code)
         fixed, lfix = V.fix_number_labels(ans.get("answer") or "", lang)
         if lfix:

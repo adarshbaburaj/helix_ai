@@ -177,6 +177,9 @@ def range_facts(fb: FactBook, code: str, highlight: list[str] | None = None, wan
     fb.data["variants"] = vs
 
 
+FLAT_ROOF = re.compile(r"flachdach|flat[- ]?roof|toit[- ]plat|toiture[- ]plate|tetto piano|copertura piana", re.I)
+
+
 def build(route) -> FactBook:
     fb = FactBook()
     e = route.ent
@@ -432,17 +435,26 @@ def build(route) -> FactBook:
         sub = e["substrate"]
         d = T.by_substrate(sub)
         ov = d["data"]["by_source"]["overview"]
-        ps = [c for c in d["data"]["by_source"]["product_sheet"] if c not in ov]
+        cat = [c for c in d["data"]["by_source"].get("catalogue", []) if c not in ov]
+        ps = [c for c in d["data"]["by_source"]["product_sheet"] if c not in ov and c not in cat]
+        if FLAT_ROOF.search(e.get("_question") or "") and (ov or cat):
+            ps = []  # a flat-roof question: only what the overview / flat-roof catalogue lists (dev FS-X07: DT-14-4,8)
         ovd = T.q("SELECT DISTINCT src_doc, src_page FROM system_matrix LIMIT 1")
         if ov:
             fb.add(f"Fasteners documented for {SUBSTRATE_EN.get(sub, sub)} in the System and Product Overview: {', '.join(ov)}.",
                    {"doc_id": ovd[0]["src_doc"], "page": ovd[0]["src_page"], "quote": ov[0]} if ovd else None)
-        if ps:
-            fb.add(f"Further products whose product sheets list {SUBSTRATE_EN.get(sub, sub)} as substrate: {', '.join(ps)}.", kind="registry")
-        fb.add("The list covers the product sheets and the overview in the document set and may not be the complete sales range.",
+        if cat:
+            cd = T.q("SELECT DISTINCT src_doc, src_page FROM substrate_support WHERE source='catalogue' AND substrate=? LIMIT 1", sub)
+            fb.add(f"Further fasteners listed for {SUBSTRATE_EN.get(sub, sub)} in the Flachdach-Katalog 2025 product index: {', '.join(cat)}.",
+                   {"doc_id": cd[0]["src_doc"], "page": cd[0]["src_page"], "quote": cat[0]} if cd else None)
+        for c in ps:  # each product-sheet-only product cites its own sheet
+            r = T.q("SELECT src_doc, src_page FROM substrate_support WHERE code=? AND substrate=? AND source='product_sheet' LIMIT 1", c, sub)
+            fb.add(f"The product sheet of {c} lists {SUBSTRATE_EN.get(sub, sub)} as substrate.",
+                   {"doc_id": r[0]["src_doc"], "page": r[0]["src_page"], "quote": c} if r else None)
+        fb.add("The list covers the product sheets, the overview and the catalogue in the document set and may not be the complete sales range.",
                kind="policy")
         fb.outcome = "answer"
-        fb.viz = {"type": "compat_matrix", "keys": ov + ps, "substrates": ["steel", "timber", "concrete", "aerated_concrete"],
+        fb.viz = {"type": "compat_matrix", "keys": ov + cat + ps, "substrates": ["steel", "timber", "concrete", "aerated_concrete"],
                   "highlight": {"substrate": sub}}
         return fb
 

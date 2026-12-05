@@ -4,6 +4,7 @@ uv run python -m helix_ai.eval.batch --in final_questions.xlsx --out answers_hel
 
 Input: .xlsx / .csv / .jsonl with a column named like Question / Frage / Domanda (+ optional ID).
 Output: xlsx sheet "Answers":  ID | Question | Language | Answer | Sources | Confidence | Outcome | Response time (s)
+        sheet "Checks":   verifier result, repairs, removed sentences, sources, 'needs a look' flag (no gold needed)
         sheet "Timing":   per question start/end, response time and its breakdown (route, registry, retrieval, LLM,
                           verify), answer path (template = no LLM, 8B, 70B, 70B→8B timeout fallback), LLM calls
 plus <out>.jsonl with full traces. Predictions are never edited by hand.
@@ -99,9 +100,20 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=max(1, a.concurrency)) as ex:
         results = list(ex.map(lambda r: run_one(r[0], r[1], batch_t0), qs[["ID", "Question"]].itertuples(index=False)))
     wall = time.perf_counter() - batch_t0
-    rows, timing = [], []
+    rows, timing, checks = [], [], []
     for r in results:
         res = r["res"]
+        v = res.get("verify") or {}
+        tr = res.get("trace") or {}
+        checks.append({"ID": r["ID"], "Outcome": res.get("outcome"), "Confidence": res.get("confidence"),
+                       "Verifier ok": v.get("ok"), "Open violations": "; ".join(v.get("violations") or []),
+                       "Repairs": v.get("repairs"), "Claims dropped": v.get("claims_dropped"),
+                       "Sentences removed (unit value not from the same product's passage)":
+                           " | ".join(u["sentence"] for u in tr.get("ungrounded") or []),
+                       "Numbers stripped": ", ".join(tr.get("stripped_numbers") or []),
+                       "Sources": len(res.get("citations") or []),
+                       "Needs a look": "yes" if (r["error"] or not v.get("ok", True) or res.get("confidence") == "low"
+                                                  or (res.get("outcome") == "answer" and not res.get("citations"))) else ""})
         rows.append({
             "ID": r["ID"], "Question": r["Question"], "Language": (res.get("lang") or "").upper(),
             "Answer": res.get("text") or res.get("answer") or "",
@@ -127,6 +139,7 @@ def main() -> None:
         for col, width in zip("ABCDEFGH", (10, 50, 9, 90, 60, 12, 12, 16)):
             ws.column_dimensions[col].width = width
         pd.DataFrame(timing).to_excel(xw, index=False, sheet_name="Timing")
+        pd.DataFrame(checks).to_excel(xw, index=False, sheet_name="Checks")
         xw.sheets["Timing"].column_dimensions["B"].width = 26
     with out.with_suffix(".jsonl").open("w") as f:
         for r in results:
@@ -137,7 +150,7 @@ def main() -> None:
     no_llm = sum(1 for t in timing if "no LLM" in t["Path"])
     print(f"\nWrote {out} and {out.with_suffix('.jsonl')}.\n{len(ts)} questions, concurrency {a.concurrency}: "
           f"wall {wall:.1f}s, per-question p50={ts[len(ts)//2]:.1f}s p95={p95:.1f}s max={ts[-1]:.1f}s, "
-          f"no-LLM {no_llm}/{len(ts)}")
+          f"no-LLM {no_llm}/{len(ts)}, needs a look {sum(1 for c in checks if c['Needs a look'])}/{len(ts)}")
 
 
 if __name__ == "__main__":

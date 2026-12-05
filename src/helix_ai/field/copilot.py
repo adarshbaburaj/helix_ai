@@ -133,8 +133,16 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
             transcript = EL.transcribe(audio, audio_name, lang, extra_terms=[x for x in extra if x])
             if not transcript.get("text"):
                 transcript = {**stt_local.transcribe(audio, lang), "elevenlabs_error": transcript.get("error")}
-            elif not lang and transcript.get("language") in ("de", "en", "fr", "it") and (transcript.get("language_probability") or 0) >= 0.6:
-                lang = transcript["language"]
+            elif not lang:
+                # priority languages: English and (Swiss) German. Swiss German speech is often detected as another
+                # language or with low probability: transcribe again with the German hint (Standard German text)
+                if transcript.get("language") in ("de", "en") and (transcript.get("language_probability") or 0) >= 0.6:
+                    lang = transcript["language"]
+                else:
+                    t2 = EL.transcribe(audio, audio_name, "de", extra_terms=[x for x in extra if x])
+                    if t2.get("text"):
+                        transcript = {**t2, "first_pass": {k: transcript.get(k) for k in ("text", "language", "language_probability")}}
+                        lang = "de"
         else:
             transcript = stt_local.transcribe(audio, lang)
         if not transcript.get("text"):  # local Whisper unavailable → the engine's speech path (Apertus audio input)

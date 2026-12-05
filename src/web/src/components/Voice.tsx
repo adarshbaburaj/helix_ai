@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 /** Microphone recorder with a live analyser: level (0..1) for the orb, frequency bars for the waveform. */
 export function useRecorder(onDone: (b: Blob, ms: number) => void) {
   const [recording, setRecording] = useState(false);
+  const [arming, setArming] = useState(false); // pressed, waiting for the microphone (permission / device)
+  const stopAsap = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const analyser = useRef<AnalyserNode | null>(null);
   const mr = useRef<MediaRecorder | null>(null);
@@ -11,6 +13,8 @@ export function useRecorder(onDone: (b: Blob, ms: number) => void) {
 
   const start = async () => {
     setError(null);
+    setArming(true);
+    stopAsap.current = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       const ac = new AudioContext();
@@ -34,12 +38,19 @@ export function useRecorder(onDone: (b: Blob, ms: number) => void) {
       t0.current = performance.now();
       rec.start();
       mr.current = rec;
+      setArming(false);
       setRecording(true);
+      if (stopAsap.current) setTimeout(() => stop(), 400); // key released while the mic was starting
     } catch (e: any) {
-      setError(e?.message || String(e));
+      setArming(false);
+      setError(e?.name === "NotAllowedError" ? "microphone blocked: allow it in the browser's site settings" : e?.message || String(e));
     }
   };
   const stop = () => {
+    if (!mr.current) {
+      stopAsap.current = true;
+      return;
+    }
     mr.current?.state === "recording" && mr.current.stop();
     mr.current = null;
     setRecording(false);
@@ -55,7 +66,7 @@ export function useRecorder(onDone: (b: Blob, ms: number) => void) {
     mr.current = null;
     setRecording(false);
   };
-  return { recording, error, analyser, start, stop, cancel, t0 };
+  return { recording, arming, error, analyser, start, stop, cancel, t0 };
 }
 
 /** Live waveform: mirrored frequency bars drawn straight to a canvas (no React re-render per frame). */

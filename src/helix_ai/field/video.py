@@ -47,7 +47,7 @@ def data_for_zone(zid: str) -> dict:
     img = fr_images.match(z["substrate"], b["fastener_item"], b["sleeve_type"], z["buildup_mm"])
     return {
         "zone": z,
-        "product": {"kicker": "Confirmed from the label (OCR + registry)", "item": fv["item"], "matno": fv["mat_no"],
+        "product": {"kicker": f"Registry selection for {z['name']}", "item": fv["item"], "matno": fv["mat_no"],
                     "pu": f"{fv['packing_unit']} pcs", "length": f"{_fmt(fv['length_mm'])} mm",
                     "source": _doc(fv["src_doc"], fv["src_page"])},
         "selection": {"title": f"{z['name']}: what covers {_fmt(z['buildup_mm'])} mm?",

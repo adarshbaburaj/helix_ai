@@ -62,6 +62,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
   const [pendingImg, setPendingImg] = useState<File | null>(null);
   const [samples, setSamples] = useState<{ q: string; source: string; lang?: string }[]>([]);
   const [moreSamples, setMoreSamples] = useState(false);
+  const [clips, setClips] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -70,6 +71,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
 
   useEffect(() => {
     getJSON("/api/field/samples").then(setSamples).catch(() => setSamples([]));
+    getJSON("/api/field/clips").then(setClips).catch(() => setClips({}));
   }, []);
   const loadProject = () => getJSON("/api/field/project").then(setProject).catch(() => {});
   useEffect(() => {
@@ -99,13 +101,15 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
   // space bar = push to talk (when not typing)
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.code === "Space" && !e.repeat && (e.target as HTMLElement)?.tagName !== "INPUT" && !rec.recording && !busy) {
+      const el = e.target as HTMLInputElement;
+      const typing = (el?.tagName === "INPUT" || el?.tagName === "TEXTAREA") && !!el.value; // space in an empty box = talk
+      if (e.code === "Space" && !e.repeat && !typing && el?.tagName !== "SELECT" && !rec.recording && !rec.arming && !busy) {
         e.preventDefault();
         rec.start();
       }
     };
     const up = (e: KeyboardEvent) => {
-      if (e.code === "Space" && rec.recording) {
+      if (e.code === "Space" && (rec.recording || rec.arming)) {
         e.preventDefault();
         rec.stop();
       }
@@ -116,7 +120,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [rec.recording, busy]);
+  }, [rec.recording, rec.arming, busy]);
 
   const zone = project?.project?.zones?.find((z: any) => z.id === project?.project?.active_zone);
   const setZone = async (id: string) => {
@@ -214,11 +218,9 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
         extra={
           <>
             <select value={lang} onChange={(e) => setLang(e.target.value)} className="glass rounded-full px-3 py-1.5 text-xs text-white bg-transparent" title="language of the answer and of speech recognition">
-              <option className="text-zinc-900" value="">🌐 Auto language</option>
+              <option className="text-zinc-900" value="">🌐 Auto (English / Schweizerdeutsch)</option>
               <option className="text-zinc-900" value="en">English</option>
-              <option className="text-zinc-900" value="de">Deutsch</option>
-              <option className="text-zinc-900" value="fr">Français</option>
-              <option className="text-zinc-900" value="it">Italiano</option>
+              <option className="text-zinc-900" value="de">Schweizerdeutsch / Deutsch</option>
             </select>
             <button onClick={() => setSpeakOn(!speakOn)} className={`glass rounded-full px-3 py-1.5 text-xs ${speakOn ? "text-amber-200" : "text-white/55"}`} title="read answers aloud automatically">
               {speakOn ? "🔊 auto-read on" : "🔇 auto-read off"}
@@ -295,15 +297,20 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                   <div className="text-white/45 text-sm mt-2">Hold the space bar to talk.</div>
                 </div>
               )}
-              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => (m.voiceUrl ? play(m.id, m.voiceUrl) : listen(m))} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} />))}
+              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => (m.voiceUrl ? play(m.id, m.voiceUrl) : listen(m))} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} clips={clips} />))}
               <div ref={endRef} className="h-40" />
             </div>
           </div>
 
           {/* floating voice orb while recording */}
-          {rec.recording && (
+          {(rec.recording || rec.arming) && (
             <div className="absolute inset-x-0 bottom-36 flex justify-center fade-up">
-              <VoiceOrb analyser={rec.analyser} label="Listening… release or tap to send" />
+              <VoiceOrb analyser={rec.analyser} label={rec.arming ? "Starting microphone…" : "Listening… release space (or tap the mic) to send"} />
+            </div>
+          )}
+          {rec.error && !rec.recording && (
+            <div className="absolute inset-x-0 bottom-32 flex justify-center fade-up">
+              <div className="glass rounded-2xl px-5 py-3 text-red-200 text-sm">🎙 {rec.error}</div>
             </div>
           )}
 
@@ -388,6 +395,15 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
         </div>
       </div>
 
+      {(rec.recording || rec.arming) && (
+        <div className="pointer-events-none fixed inset-0 z-40" style={{ boxShadow: "inset 0 0 120px 20px rgba(251,191,36,.35)", animation: "floaty 2.4s ease-in-out infinite" }}>
+          <div className="absolute top-24 inset-x-0 flex justify-center">
+            <div className="glass rounded-full px-5 py-2 text-amber-100 text-sm flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-400 animate-pulse" /> {rec.arming ? "starting microphone" : "voice dictation active"}
+            </div>
+          </div>
+        </div>
+      )}
       {src && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setSrc(null)}>
           <div className="bg-white text-zinc-900 rounded-2xl w-full max-w-4xl h-[85vh] overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -418,7 +434,7 @@ function UserBubble({ m }: { m: Msg }) {
   );
 }
 
-function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk }: { m: Msg; speaking: boolean; stage?: string; onPlay: () => void; onSources: (i: number) => void; onOpen: (s: SourceRef) => void; onAsk: (t: string) => void }) {
+function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk, clips }: { m: Msg; speaking: boolean; stage?: string; onPlay: () => void; onSources: (i: number) => void; onOpen: (s: SourceRef) => void; onAsk: (t: string) => void; clips: Record<string, string> }) {
   const [showViz, setShowViz] = useState(true);
   const r = m.res;
   if (m.error) return <div className="glass rounded-[26px] px-5 py-4 max-w-[85%] text-red-200 fade-up">Something went wrong: {m.error}</div>;
@@ -470,6 +486,12 @@ function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk 
           </div>
         )}
       </div>
+      {showBuildup && m.turn?.zone?.id && clips[m.turn.zone.id] && (
+        <div className="rounded-2xl overflow-hidden glass-soft">
+          <div className="px-4 pt-3 text-xs text-white/60">Explainer clip · {m.turn.zone.name} · rendered with HyperFrames from the same registry values</div>
+          <video src={clips[m.turn.zone.id]} controls autoPlay muted playsInline className="w-full mt-2" />
+        </div>
+      )}
       {showBuildup && <BuildupExplorer substrate={sub || "concrete"} buildup={m.turn?.zone?.buildup_mm || 200} onOpen={onOpen} />}
       {showInstall && <InstallCard code={codes[0]} onOpen={onOpen} prefer={/holz|timber/i.test(r.question) ? "timber" : /stahl|steel/i.test(r.question) ? "steel" : undefined} />}
       {hasViz && !showBuildup && !showInstall && (

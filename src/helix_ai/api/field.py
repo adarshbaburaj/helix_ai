@@ -129,6 +129,26 @@ def memory_summary() -> dict:
     return AM.summary()
 
 
+def _clip_path(zone: str):
+    from ..config import settings
+    d = settings.data_dir / "field" / f"video_{zone}" / "renders"
+    vids = sorted(d.glob("*.mp4"), key=lambda p: p.stat().st_mtime) if d.exists() else []
+    return vids[-1] if vids else None
+
+
+@router.get("/clips")
+def clips() -> dict:
+    """Pre-rendered HyperFrames explainer clips per zone (python -m helix_ai.field.video --zone B, then render)."""
+    return {z: f"/api/field/clip/{z}" for z in ("A", "B") if _clip_path(z)}
+
+
+@router.get("/clip/{zone}")
+def clip(zone: str):
+    if zone not in ("A", "B") or not (p := _clip_path(zone)):
+        raise HTTPException(404, "no rendered clip for this zone")
+    return FileResponse(p, media_type="video/mp4")
+
+
 @router.get("/samples")
 def samples() -> list[dict]:
     """Sample questions for the chat: demo list + SFS practice set, read from the files at runtime."""

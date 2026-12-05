@@ -145,7 +145,8 @@
       "started_at": "2026-12-05T14:34:23.665+01:00",
       "answered_at": "2026-12-05T14:34:23.870+01:00",
       "response_time_s": 0.21,
-      "model": "template"
+      "model": "template",
+      "review_note": "Re-run after fixing a parser bug (catalogue product index column bound); answer is the bot's unedited output of that re-run."
     },
     {
       "id": "FS-013",
@@ -403,7 +404,8 @@
       "started_at": "2026-12-05T14:33:02.470+01:00",
       "answered_at": "2026-12-05T14:33:13.386+01:00",
       "response_time_s": 10.92,
-      "model": "apertus-v1-5-70b"
+      "model": "apertus-v1-5-70b",
+      "review_note": "Team review: suspected false positive. The question is too vague; the bot should only have asked a clarifying question instead of naming SP-40-FD/TS-5,2. Internal 'VERIFIED FACTS' text leaked into the answer. Answer left unedited."
     },
     {
       "id": "FS-034",
@@ -454,7 +456,8 @@
       "started_at": "2026-12-05T14:33:13.386+01:00",
       "answered_at": "2026-12-05T14:33:23.920+01:00",
       "response_time_s": 10.53,
-      "model": "apertus-v1-5-70b"
+      "model": "apertus-v1-5-70b",
+      "review_note": "Team review: wording error. IR-82×40 and IF-70×70 are stress plates (Lastverteilteller), not sleeves (Tüllen). Answer left unedited."
     },
     {
       "id": "FS-039",
@@ -499,5 +502,6 @@
       "response_time_s": 4.03,
       "model": "apertus-v1-5-8b"
     }
-  ]
+  ],
+  "note": "All answers are unedited Helix output. review_note fields are the team's own review, added separately."
 }

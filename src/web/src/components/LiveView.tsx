@@ -92,7 +92,12 @@ export default function LiveView() {
           setErr("Camera blocked: allow camera access for this page, or switch to the glasses.");
           return;
         }
-        const v = videoRef.current!;
+        const v = videoRef.current;
+        if (run.current !== id || !v) {
+          // switched source while the camera was starting
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
         v.srcObject = stream;
         await v.play().catch(() => {});
         const canvas = document.createElement("canvas");
@@ -170,7 +175,7 @@ export default function LiveView() {
               {s === "glasses" ? "👓 Glasses feed" : "💻 Laptop camera"}
             </button>
           ))}
-          <span className="ml-auto text-[11px] text-white/60 tabular-nums">
+          <span data-rate className="ml-auto text-[11px] text-white/60 tabular-nums">
             {fps ? `${fps.toFixed(1)} scans/s` : "starting…"}
             {res?.t_ocr_s != null ? ` · read ${Math.round(res.t_ocr_s * 1000)} ms` : ""}
           </span>

@@ -1,18 +1,18 @@
-"""Reflex R3: distil the Apertus-70B router labels into a small, calibrated, pre-retrieval decision model.
+"""Reflex v2: distil template / gold labels into a small, calibrated, pre-retrieval decision model.
 
 One command, end to end (rerun after new labels arrive; overwrites model, splits and report):
-    uv run python -m helix_ai.reflex.train [--encoder laya|bge-m3] [--no-heldout] [--no-bench]
+    uv run python -m helix_ai.reflex.train [--no-bench] [--no-teachers]
 
-1. load data/reflex/labels.jsonl (70B label valid JSON + allowed enums only), print counts per decision and language
-2. drop questions with BGE-M3 cosine >= 0.85 to practice_set/*.jsonl or data/synthetic.jsonl
-3. split train / cal / eval by (template, product family) groups, stratified by intent → data/models/reflex/splits.json
-4. held-out set: paraphrase / spoken / multilingual variants of eval-split questions (Apertus-8B writes, Apertus-70B
-   labels with the same teacher prompt, rule router labels too); also benchmark-filtered
-5. frozen Laya-multilingual encoder (mean-pooled) + one LogisticRegression head per decision (C picked on cal),
-   one temperature per decision fitted on cal
-6. zero-shot Laya baseline + BGE-M3 heads (fallback 4b, same protocol) for the report
-7. eval_reflex: metrics, calibration plot, latency / RAM, gate → outputs/reflex_report.md
-
+1. label pool (data_v2): template seeds, inherited 8B variants, page questions labelled by Apertus-70B-thinking (new
+   prompt) or by hand (gold40.jsonl). Counts per decision / language / label source are printed.
+2. drop questions with BGE-M3 cosine >= 0.85 to practice_set/*.jsonl or data/synthetic.jsonl (and variants of them)
+3. stable group split (template x product family) → data/models/reflex/splits.json
+   scored sets: gold_eval = eval-split template seeds + gold40; heldout = eval-split variants (spoken / paraphrase /
+   multilingual, label inherited from a gold seed). Eval-split page questions without a hand label are not used.
+4. frozen encoder + one LogisticRegression head per decision (C picked on cal) + one temperature per decision (cal).
+   Pre-declared comparison: Laya-multilingual vs BGE-M3; the encoder is chosen by mean macro-F1 on cal, never eval.
+5. comparison rows on the scored sets: 70B old prompt, 70B-thinking new prompt, rule router, zero-shot Laya
+6. eval_reflex → outputs/reflex_report.md
 Weights, embeddings, splits and SFS-derived text stay in data/models/reflex/ (gitignored).
 """
 from __future__ import annotations
@@ -22,29 +22,29 @@ import gc
 import json
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from .common import (DECISIONS, HEADS_FILE, HELDOUT_FILE, LABELS, MODEL_DIR, PRED_FILE, ROWS_FILE, SPLITS_FILE,
-                     Encoder, head_proba, pick_device)
-from .data import (SIM_EXCLUDE, build_heldout, embed_cached, grouped_split, label_counts, load_rows,
-                   max_sim_to_benchmark)
+from .common import (DECISIONS, HEADS_FILE, LABELS, MODEL_DIR, PRED_FILE, REFLEX_DATA, ROWS_FILE, SPLITS_FILE,
+                     Encoder, head_logits, head_proba, pick_device, rule_decisions, teacher_decisions, teacher_valid)
+from .data import SIM_EXCLUDE, embed_cached, max_sim_to_benchmark
 
 C_GRID = [0.25, 1.0, 4.0, 16.0]
-_ENCODERS: dict = {}
+ENCODERS = ["laya", "bge-m3"]
+OLD_TEACHER_FILE = REFLEX_DATA / "v2_teacher_oldprompt.jsonl"
+_ENC: dict = {}
 
 
 def get_encoder(name: str) -> Encoder:
-    if name not in _ENCODERS:
-        for k in list(_ENCODERS):  # one big encoder in RAM at a time (16 GB Mac)
-            del _ENCODERS[k]
+    if name not in _ENC:
+        _ENC.clear()  # one big encoder in RAM at a time (16 GB Mac)
         gc.collect()
-        _ENCODERS[name] = Encoder(name, device=pick_device("auto"))
-    return _ENCODERS[name]
+        _ENC[name] = Encoder(name, device=pick_device("auto"))
+    return _ENC[name]
 
 
 def fit_temperature(z: np.ndarray, y: np.ndarray) -> float:
-    """Scalar T minimising the NLL of softmax(z / T) on the calibration split."""
     if len(y) == 0:
         return 1.0
 
@@ -59,11 +59,10 @@ def fit_temperature(z: np.ndarray, y: np.ndarray) -> float:
     return float(fine[int(np.argmin([nll(t) for t in fine]))])
 
 
-def train_heads(X: np.ndarray, rows: list[dict], tr: list[int], ca: list[int]) -> dict:
+def train_heads(X, rows, tr, ca) -> tuple[dict, float]:
     from sklearn.linear_model import LogisticRegression
     from sklearn.metrics import f1_score, log_loss
-    from .common import head_logits
-    heads = {}
+    heads, f1s = {}, []
     for d in DECISIONS:
         y = np.array([r["gold"][d] for r in rows])
         classes = sorted(set(y[tr]), key=LABELS[d].index)
@@ -72,26 +71,24 @@ def train_heads(X: np.ndarray, rows: list[dict], tr: list[int], ca: list[int]) -
             continue
         best = None
         for C in C_GRID:
-            clf = LogisticRegression(C=C, max_iter=5000, class_weight="balanced")
-            clf.fit(X[tr], y[tr])
-            pred = clf.predict(X[ca])
-            f1 = f1_score(y[ca], pred, average="macro", zero_division=0)
+            clf = LogisticRegression(C=C, max_iter=5000, class_weight="balanced").fit(X[tr], y[tr])
+            f1 = f1_score(y[ca], clf.predict(X[ca]), average="macro", zero_division=0)
             known = np.isin(y[ca], clf.classes_)
             ll = log_loss(y[ca][known], clf.predict_proba(X[ca][known]), labels=clf.classes_) if known.any() else 0
-            key = (round(f1, 4), -ll)
-            if best is None or key > best[0]:
-                best = (key, C, clf)
-        _, C, clf = best
+            if best is None or (round(f1, 4), -ll) > best[0]:
+                best = ((round(f1, 4), -ll), C, clf)
+        (f1, _), C, clf = best
+        f1s.append(f1)
         head = {"classes": [str(c) for c in clf.classes_], "const": False, "C": C, "T": 1.0,
                 "coef": clf.coef_.astype(np.float32), "intercept": clf.intercept_.astype(np.float32)}
         known = np.isin(y[ca], clf.classes_)
         idx = {c: k for k, c in enumerate(head["classes"])}
         head["T"] = fit_temperature(head_logits(head, X[ca][known]), np.array([idx[c] for c in y[ca][known]]))
         heads[d] = head
-    return heads
+    return heads, float(np.mean(f1s))
 
 
-def apply_heads(heads: dict, X: np.ndarray, calibrated: bool = True) -> list[dict]:
+def apply_heads(heads, X, calibrated=True) -> list[dict]:
     out = [{} for _ in range(len(X))]
     for d in DECISIONS:
         p = head_proba(heads[d], X, calibrated)
@@ -100,126 +97,163 @@ def apply_heads(heads: dict, X: np.ndarray, calibrated: bool = True) -> list[dic
     return out
 
 
+# ------------------------------------------------------------------ comparison rows
+
+def _jsonl(path):
+    return [json.loads(l) for l in path.open()] if path.exists() else []
+
+
+def rule_labels(items) -> dict:
+    """Stored rule label where the v1 job stored one, else the current rule router."""
+    from ..engine.router import route
+    from .build import LFILE
+    stored = {d["id"]: d["rule"] for d in _jsonl(LFILE)}
+    out = {}
+    for r in items:
+        if r["id"] in stored:
+            out[r["id"]] = rule_decisions(stored[r["id"]])
+        else:
+            ro = route(r["question"])
+            out[r["id"]] = rule_decisions({"intent": ro.intent, "codes": ro.ent["codes"], "matnos": ro.ent["matnos"],
+                                           "items": ro.ent.get("items") or [], "substrate": ro.ent["substrate"],
+                                           "missing": ro.missing})
+    return out
+
+
+def old_teacher_labels(items, concurrency=3) -> dict:
+    """Apertus-70B with the OLD prompt (build.TEACHER), mapped to v2. Reuses labels.jsonl; new ids → own file."""
+    from .build import LFILE, teacher_label
+    have = {d["id"]: d["teacher"] for d in _jsonl(LFILE)}
+    have.update({d["id"]: d["teacher"] for d in _jsonl(OLD_TEACHER_FILE)})
+    todo = [r for r in items if r["id"] not in have]
+    if todo:
+        print(f"old-prompt teacher: labelling {len(todo)}", flush=True)
+
+        def work(r):
+            try:
+                return {"id": r["id"], "question": r["question"], "teacher": teacher_label(r["question"])[0]}
+            except Exception as e:  # noqa: BLE001
+                print("old teacher error:", repr(e)[:120], flush=True)
+                return None
+        with ThreadPoolExecutor(max_workers=concurrency) as ex, OLD_TEACHER_FILE.open("a") as f:
+            for rec in ex.map(work, todo):
+                if rec:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    have[rec["id"]] = rec["teacher"]
+    out = {}
+    for r in items:
+        t, _ = teacher_valid(have.get(r["id"]))
+        out[r["id"]] = teacher_decisions(t) if t else None
+    return out
+
+
+def new_teacher_labels(items, concurrency=4) -> dict:
+    from . import teacher_v2
+    got = teacher_v2.run([{"id": r["id"], "question": r["question"]} for r in items], concurrency)
+    return {r["id"]: (got.get(r["id"]) or {}).get("label") for r in items}
+
+
+def zero_shot_labels(items) -> dict:
+    from .zeroshot import zero_shot
+    enc = get_encoder("laya")
+    z = zero_shot(enc.agent, [r["question"] for r in items], [r["lang"] for r in items])
+    return {r["id"]: p for r, p in zip(items, z)}
+
+
+# ------------------------------------------------------------------ main
+
 def main(argv=None) -> None:
+    from . import data_v2
     ap = argparse.ArgumentParser()
-    ap.add_argument("--encoder", default="laya", choices=["laya", "bge-m3"])
-    ap.add_argument("--no-heldout", action="store_true", help="skip generating new held-out variants (uses cached)")
-    ap.add_argument("--no-bench", action="store_true", help="skip latency / RAM benchmark in the report")
-    ap.add_argument("--concurrency", type=int, default=2)
+    ap.add_argument("--no-bench", action="store_true")
+    ap.add_argument("--no-teachers", action="store_true", help="skip 70B comparison rows (no gateway calls)")
+    ap.add_argument("--concurrency", type=int, default=4)
     a = ap.parse_args(argv)
     t0 = time.time()
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 1. data
-    rows, status = load_rows()
-    print(f"labels: {dict(status)}")
-    print(json.dumps(label_counts(rows), ensure_ascii=False, indent=1))
+    rows = data_v2.pool()
+    rows = list({r["id"]: r for r in rows}.values())
+    print(f"pool: {len(rows)} labelled; label sources {dict(Counter(r['label_src'] for r in rows))}")
+    for d in DECISIONS:
+        print(f"  {d}: {dict(Counter(r['gold'][d] for r in rows).most_common())}")
+    print(f"  languages: {dict(Counter(r['lang'] for r in rows).most_common())}")
 
-    # 2. benchmark exclusion (BGE-M3)
     sims = max_sim_to_benchmark([r["question"] for r in rows], get_encoder)
     for r, s in zip(rows, sims):
         r["max_sim_benchmark"] = round(float(s), 4)
-    excluded = [r for r in rows if r["max_sim_benchmark"] >= SIM_EXCLUDE]
-    rows = [r for r in rows if r["max_sim_benchmark"] < SIM_EXCLUDE]
-    print(f"excluded {len(excluded)} with cosine >= {SIM_EXCLUDE} to benchmark questions; {len(rows)} left")
+    bad = {r["id"] for r in rows if r["max_sim_benchmark"] >= SIM_EXCLUDE}
+    excluded = [r for r in rows if r["id"] in bad or r.get("parent") in bad]
+    rows = [r for r in rows if r["id"] not in bad and r.get("parent") not in bad]
+    print(f"excluded {len(excluded)} (cosine >= {SIM_EXCLUDE} to benchmark questions, or a variant of one); "
+          f"{len(rows)} left")
 
-    # 3. split
-    grouped_split(rows)
-    print("split:", dict(Counter(r["split"] for r in rows)), "groups:", len({r["group"] for r in rows}))
-
-    # 4. held-out
-    ev_rows = [r for r in rows if r["split"] == "eval"]
-    if a.no_heldout and not HELDOUT_FILE.exists():
-        held = []
-    else:
-        held = build_heldout(ev_rows, concurrency=a.concurrency) if not a.no_heldout else build_heldout_cached(ev_rows)
-    if held:
-        hs = max_sim_to_benchmark([h["question"] for h in held], get_encoder)
-        n0 = len(held)
-        held = [h for h, s in zip(held, hs) if s < SIM_EXCLUDE]
-        print(f"held-out: {len(held)} after benchmark exclusion ({n0 - len(held)} dropped)")
+    for r in rows:
+        if r["split"] == "eval":
+            r["set"] = ("gold_eval" if r["label_src"] in ("template", "gold40") else
+                        "heldout" if r["label_src"] == "inherited" else "unused")
+        else:
+            r["set"] = r["split"]
+    rows = [r for r in rows if r["set"] != "unused"]
+    print("sets:", dict(Counter(r["set"] for r in rows)))
     SPLITS_FILE.write_text(json.dumps({
         "created": time.strftime("%Y-%m-%d %H:%M:%S"), "sim_exclude": SIM_EXCLUDE,
-        "grouping": "template x product family, StratifiedGroupKFold(5, seed 0) by teacher intent: fold0 eval, fold1 cal",
-        **{s: sorted(r["id"] for r in rows if r["split"] == s) for s in ("train", "cal", "eval")},
-        "heldout": sorted(h["id"] for h in held),
+        "grouping": "template x product family; stable sha1(group) % 100: <20 eval, <40 cal, else train",
+        **{s: sorted(r["id"] for r in rows if r["set"] == s) for s in ("train", "cal", "gold_eval", "heldout")},
         "excluded_near_benchmark": sorted((r["id"], r["max_sim_benchmark"]) for r in excluded),
         "groups": {s: sorted({r["group"] for r in rows if r["split"] == s}) for s in ("train", "cal", "eval")},
     }, indent=1))
 
-    # 5. student
-    allq = [r["question"] for r in rows] + [h["question"] for h in held]
+    tr = [i for i, r in enumerate(rows) if r["set"] == "train"]
+    ca = [i for i, r in enumerate(rows) if r["set"] == "cal"]
+    qs = [r["question"] for r in rows]
     fitted = {}
-    for enc in [a.encoder] + [e for e in ("bge-m3", "laya") if e != a.encoder]:
+    for enc in ENCODERS:
         t1 = time.time()
-        X = embed_cached(enc, allq, get_encoder)
-        Xr, Xh = X[: len(rows)], X[len(rows):]
-        tr = [i for i, r in enumerate(rows) if r["split"] == "train"]
-        ca = [i for i, r in enumerate(rows) if r["split"] == "cal"]
-        heads = train_heads(Xr, rows, tr, ca)
-        fitted[enc] = {"heads": heads, "Xr": Xr, "Xh": Xh, "secs": time.time() - t1}
-        print(f"encoder {enc}: heads trained in {time.time() - t1:.0f} s; "
+        X = embed_cached(enc, qs, get_encoder)
+        heads, f1 = train_heads(X, rows, tr, ca)
+        fitted[enc] = {"heads": heads, "X": X, "cal_f1": f1}
+        print(f"encoder {enc}: cal mean macro-F1 {f1:.3f} ({time.time() - t1:.0f} s); "
               + ", ".join(f"{d} C={heads[d].get('C')} T={heads[d]['T']:.2f}" for d in DECISIONS))
-    heads = fitted[a.encoder]["heads"]
+    best = max(ENCODERS, key=lambda e: (round(fitted[e]["cal_f1"], 3), e == "laya"))
+    alt = [e for e in ENCODERS if e != best][0]
+    print(f"chosen on cal: {best}")
     import joblib
-    joblib.dump({"encoder": a.encoder, "heads": heads, "labels": LABELS, "decisions": DECISIONS,
-                 "trained": time.strftime("%Y-%m-%d %H:%M:%S"), "n_train": sum(r["split"] == "train" for r in rows)},
-                HEADS_FILE)
-    alt = [e for e in fitted if e != a.encoder][0]
-    joblib.dump({"encoder": alt, "heads": fitted[alt]["heads"], "labels": LABELS, "decisions": DECISIONS},
-                MODEL_DIR / f"reflex_heads_{alt}.joblib")
+    meta = {"labels": LABELS, "decisions": DECISIONS, "trained": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "n_train": len(tr), "cal_f1": {e: fitted[e]["cal_f1"] for e in ENCODERS}}
+    joblib.dump({"encoder": best, "heads": fitted[best]["heads"], **meta}, HEADS_FILE)
+    joblib.dump({"encoder": alt, "heads": fitted[alt]["heads"], **meta}, MODEL_DIR / f"reflex_heads_{alt}.joblib")
 
-    # 6. predictions of every system on every row (eval + heldout used in the report; cal for the ECE "before")
-    zs_r, zs_h = run_zero_shot(rows, held)
+    scored = [r for r in rows if r["set"] in ("gold_eval", "heldout")]
+    cmp = {"rule": rule_labels(scored), "zero_shot": zero_shot_labels(scored)}
+    _ENC.clear()
+    gc.collect()
+    if not a.no_teachers:
+        cmp["teacher_old"] = old_teacher_labels(scored, a.concurrency)
+        cmp["teacher_new"] = new_teacher_labels(scored, a.concurrency)
+
     with ROWS_FILE.open("w") as f:
         for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            f.write(json.dumps({k: v for k, v in r.items()}, ensure_ascii=False) + "\n")
+    idx = {r["id"]: i for i, r in enumerate(rows)}
+    keep = [r for r in rows if r["set"] != "train"]
+    ids = [idx[r["id"]] for r in keep]
+    P = {e: (apply_heads(fitted[e]["heads"], fitted[e]["X"][ids]),
+             apply_heads(fitted[e]["heads"], fitted[e]["X"][ids], calibrated=False)) for e in ENCODERS}
     with PRED_FILE.open("w") as f:
-        for part, items, key in (("rows", rows, "Xr"), ("heldout", held, "Xh")):
-            preds = {e: (apply_heads(fitted[e]["heads"], fitted[e][key]),
-                         apply_heads(fitted[e]["heads"], fitted[e][key], calibrated=False)) for e in fitted}
-            zs = zs_r if part == "rows" else zs_h
-            for i, r in enumerate(items):
-                f.write(json.dumps({"id": r["id"], "split": r["split"], "lang": r["lang"], "question": r["question"],
-                                    "style": r.get("style"), "source": r.get("source"),
-                                    "seed_category": r.get("seed_category"), "gold": r["gold"], "rule": r["rule"],
-                                    "zero_shot": zs.get(r["id"]),
-                                    "reflex": preds[a.encoder][0][i], "reflex_uncal": preds[a.encoder][1][i],
-                                    f"heads_{alt}": preds[alt][0][i]}, ensure_ascii=False) + "\n")
-    print(f"saved {HEADS_FILE} and predictions in {time.time() - t0:.0f} s")
-    _ENCODERS.clear()
-    gc.collect()
+        for k, r in enumerate(keep):
+            rec = {"id": r["id"], "set": r["set"], "split": r["split"], "lang": r["lang"], "question": r["question"],
+                   "style": r.get("style"), "source": r.get("source"), "template": r.get("template"),
+                   "label_src": r["label_src"], "gold": r["gold"],
+                   "reflex": P[best][0][k], "reflex_uncal": P[best][1][k], f"heads_{alt}": P[alt][0][k]}
+            for name, m in cmp.items():
+                rec[name] = m.get(r["id"])
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    print(f"saved {HEADS_FILE} ({best}) and predictions in {time.time() - t0:.0f} s")
 
-    # 7. report
     from . import eval_reflex
     eval_reflex.main(["--no-bench"] if a.no_bench else [])
     print(f"done in {time.time() - t0:.0f} s")
-
-
-def build_heldout_cached(ev_rows):
-    """Held-out rows from the cache file only (no LLM calls)."""
-    from . import data
-    real = data.llm.chat_json
-
-    def offline(*_a, **_k):
-        raise RuntimeError("offline")
-    data.llm.chat_json = offline
-    try:
-        return build_heldout(ev_rows, concurrency=1)
-    finally:
-        data.llm.chat_json = real
-
-
-def run_zero_shot(rows, held) -> tuple[dict, dict]:
-    """Zero-shot Laya on eval + held-out (the comparison rows only)."""
-    from .zeroshot import zero_shot
-    enc = get_encoder("laya")
-    t = time.time()
-    ev = [r for r in rows if r["split"] == "eval"]
-    zr = zero_shot(enc.agent, [r["question"] for r in ev], [r["lang"] for r in ev])
-    zh = zero_shot(enc.agent, [h["question"] for h in held], [h["lang"] for h in held])
-    print(f"zero-shot Laya on {len(ev) + len(held)} questions in {time.time() - t:.0f} s")
-    return {r["id"]: p for r, p in zip(ev, zr)}, {h["id"]: p for h, p in zip(held, zh)}
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@
 
 Used ONLY for page-derived open questions (template seeds and their variants carry their template label) and, for the
 report, on the gold set (old prompt vs new prompt). Examples come from the practice training sets (never the test set).
-Writes data/reflex/v2_teacher.jsonl (append-only; the old label files are never touched).
+Writes data/reflex/v2_teacher_r2.jsonl (append-only; the old label files are never touched).
 
     uv run python -m helix_ai.reflex.teacher_v2 [--concurrency 3]
 """
@@ -18,7 +18,7 @@ from .. import llm
 from .common import INTENTS_V2, REFLEX_DATA, SLOTS_V2, labels_v2
 
 MODEL = "apertus-v1-5-70b-thinking"
-OUT = REFLEX_DATA / "v2_teacher.jsonl"
+OUT = REFLEX_DATA / "v2_teacher_r2.jsonl"  # r2: user risk rule; v2_teacher.jsonl (r1) is kept
 _lock = threading.Lock()
 
 SCHEMA = {
@@ -36,7 +36,8 @@ PROMPT = """You label user questions for the router of an SFS flat-roof fastenin
 plates, installation tools; systems isofast, isotak, isoweld). Label what the user ASKS, not whether it can be answered.
 
 intent (exactly one):
-- lookup: a fact about a named product or number: lengths, material/article number, packing unit, a value from a table.
+- lookup: a fact about a named product or number: lengths, material/article number, material, coating, packing unit,
+  a value from a table.
   e.g. "Bis zu welcher Länge gibt es die BS-6,1 und welche Materialnummer hat die 300 mm?" | "Suche mir die Bezeichnung für diese Artikelnummer 1814780"
 - compare: the difference between products or systems. e.g. "What is the difference between isofast, isotak and isoweld?" | "Was ist der Unterschied zwischen isotak und isofast?"
 - select: which product(s) to choose for a build-up, substrate, board or membrane, or what goes with a product.
@@ -50,9 +51,11 @@ intent (exactly one):
 - open: any other question about the products, documents, safety or properties.
   e.g. "Sind auch lackierte SFS Flachdachbefestiger erhältlich?" | "Nehmen isotak Tüllen bei Verschweißen von Bitumenbahnen mit offener Flamme Schaden?"
 missing_slot: for ask_back_needed only, the first missing piece: product_code | substrate | buildup_mm | membrane; else none.
-risk_structural: yes if a wrong answer could make the roof unsafe: pull-out or pull-through values, wind-load design,
-  a product on a substrate it is not made for, choosing fastener/sleeve length for a build-up. e.g. yes: "Qual è il
-  valore di estrazione della BS-6,1 su calcestruzzo?"; no: "Was kostet die BS-6,1×100?"
+risk_structural: yes if the answer gives or depends on a load/holding value (pull-out, pull-through, wind load), a
+  length or clamping choice for a specific build-up, a suitability judgement for a specific substrate, or a deviation
+  from installation limits; no for product/combination lists, tool use, tool electrical safety, warranty/disclaimer
+  and spec values not tied to a build-up. e.g. yes: "Qual è il valore di estrazione della BS-6,1 su calcestruzzo?";
+  no: "Welche Tüllen und Teller passen zur BS-6,1?"
 has_product_code: yes if the question names an SFS product code, item or material/article number (BS-6,1, RP50n,
   IR2-4,8×80, 1814780); system names alone (isoweld, isotak) are no.
 Return JSON."""

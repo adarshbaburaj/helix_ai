@@ -2,8 +2,10 @@
 
     from helix_ai.reflex.predict import predict
     predict("Passt die Tülle auf unsere Schraube?")
-    -> {"intent": {"label": "clarify", "prob": 0.81}, "missing_slot": {...}, "risk": {...}, "route": {...},
-        "products": {...}, "latency_ms": 23.4}
+    -> {"intent": {"label": "ask_back_needed", "prob": 0.81}, "needs_clarification": {...}, "missing_slot": {...},
+        "risk_structural": {...}, "has_product_code": {...},
+        "route": {"label": "system0", "derived": true}, "latency_ms": 23.4}
+route is not learned: common.route_of() computes it from the four learned decisions.
 
 CLI:   uv run python -m helix_ai.reflex.predict "Passt die Tülle auf unsere Schraube?" [--device cpu|mps]
 Bench: uv run python -m helix_ai.reflex.predict --bench 200 --device cpu   (JSON: latency p50/p95, peak RAM)
@@ -20,7 +22,7 @@ import time
 
 import numpy as np
 
-from .common import DECISIONS, HEADS_FILE, PRED_FILE, Encoder, head_proba, pick_device
+from .common import DECISIONS, HEADS_FILE, PRED_FILE, Encoder, head_proba, pick_device, route_of
 
 
 class Reflex:
@@ -42,6 +44,7 @@ class Reflex:
             p = head_proba(self.heads[d], x)[0]
             k = int(np.argmax(p))
             out[d] = {"label": self.heads[d]["classes"][k], "prob": round(float(p[k]), 4)}
+        out["route"] = {"label": route_of({d: out[d]["label"] for d in DECISIONS}), "derived": True}
         out["latency_ms"] = round((time.perf_counter() - t) * 1000, 2)
         if lang:
             out["lang"] = lang

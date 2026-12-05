@@ -5,8 +5,10 @@ Decisions v2 (pre-retrieval only; "answerable from the documents" stays with the
                        commercial / design calculation) | out_of_scope | ask_back_needed | open
   needs_clarification  yes | no
   missing_slot         product_code | substrate | buildup_mm | membrane | none   ("none" unless clarification needed)
-  risk_structural      yes | no: a wrong answer could make the roof unsafe (pull-out / pull-through values, wind-load
-                       design, product on a substrate it is not made for, fastener / sleeve selection for a build-up)
+  risk_structural      yes | no: yes if the answer gives or depends on a load/holding value (pull-out, pull-through,
+                       wind load), a length or clamping choice for a specific build-up, a suitability judgement for a
+                       specific substrate, or a deviation from installation limits; no for product/combination lists,
+                       tool use, tool electrical safety, warranty/disclaimer and spec values not tied to a build-up
   has_product_code     yes | no: names a registry product code, item or material number (system names such as
                        isoweld are not codes). The codes themselves always come from the registry, never this model.
 route is NOT learned: route_of() computes it deterministically from the four learned decisions.

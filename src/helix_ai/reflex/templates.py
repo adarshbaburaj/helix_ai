@@ -143,7 +143,7 @@ TPL: dict[str, tuple[dict, list[str], dict[str, str]]] = {
     "open_colour": (labels_v2("open", has_code=True), ["code"], {
         "DE": "Gibt es die {code} auch lackiert oder in Farbe?", "EN": "Is the {code} also available painted or coloured?",
         "FR": "La {code} existe-t-elle aussi en version laquée ?", "IT": "La {code} esiste anche verniciata?"}),
-    "open_material": (labels_v2("open", has_code=True), ["code"], {
+    "open_material": (labels_v2("lookup", has_code=True), ["code"], {
         "DE": "Aus welchem Material ist die {code} und wie ist sie beschichtet?", "EN": "What is the {code} made of and how is it coated?",
         "FR": "En quel matériau est la {code} et quel est son revêtement ?", "IT": "Di che materiale è la {code} e com'è rivestita?"}),
     "open_dop": (labels_v2("open", has_code=True), ["code"], {

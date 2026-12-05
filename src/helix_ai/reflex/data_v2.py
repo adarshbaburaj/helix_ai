@@ -21,11 +21,11 @@ from ..config import settings
 from .build import QFILE, _kept
 from .common import INTENTS_V2, REFLEX_DATA, labels_v2
 from .data import OTHER, STYLE_SCHEMA, _family, _style_prompt
-from .templates import SEEDS_FILE, old_seeds
+from .templates import SEEDS_FILE, TPL, old_seeds
 
 VARIANTS_FILE = REFLEX_DATA / "v2_variants.jsonl"
 GOLD40_FILE = REFLEX_DATA / "gold40.jsonl"
-TEACHER_FILE = REFLEX_DATA / "v2_teacher.jsonl"
+from .teacher_v2 import OUT as TEACHER_FILE  # noqa: E402  (r2 labels)
 FAST = "apertus-v1-5-8b"
 TARGET_PER_INTENT = 75  # seeds + variants in train + cal
 
@@ -50,6 +50,8 @@ def _jsonl(path):
 def seeds() -> list[dict]:
     rows = _jsonl(SEEDS_FILE) + old_seeds()
     for r in rows:
+        if r["template"] in TPL:  # the template table in code is the label source (e.g. open_material -> lookup)
+            r["gold"] = dict(TPL[r["template"]][0])
         r["group"] = f"{r['template']}|{r['family']}"
         r["split"] = split_of(r["group"])
     return rows
@@ -142,9 +144,13 @@ def gen_variants(concurrency: int = 3, seed: int = 5) -> None:
 
 def pool(include_unlabelled: bool = False) -> list[dict]:
     """All rows; a hand label in gold40.jsonl overrides any other label (template, inherited or teacher)."""
-    rows = seeds() + variants() + page_items()
+    S = seeds()
+    seed_gold = {s["id"]: s["gold"] for s in S}
+    rows = S + variants() + page_items()
     gold = {d["id"]: d for d in _jsonl(GOLD40_FILE)}
     for r in rows:
+        if r.get("label_src") == "inherited" and r.get("parent") in seed_gold:
+            r["gold"] = dict(seed_gold[r["parent"]])  # variants follow their seed's current label
         if r.get("source") == "variant_v1":
             r.setdefault("style", "paraphrase_v1")
         if r["id"] in gold:

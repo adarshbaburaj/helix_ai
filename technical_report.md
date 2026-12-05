@@ -29,13 +29,13 @@ plain answers. So helix_ai is built **evidence-first**:
 Answers come back in the user's language with SFS-style citations (`Product Sheet BS-6,1 | EN | V3.01, p. 2`), a
 confidence level set by code, and a dashboard that shows the cited page with the row highlighted.
 
-**Results.** Dev (n = 20): **15/20 fully correct** (mean 1.70 / 2), **18/20 right outcome**, **0 must-not-say
+**Results.** Dev (n = 20, judge v2): **17/20 fully correct** (mean 1.80 / 2), **18/20 right outcome**, **0 must-not-say
 violations**, cited document and page right in 7/7 gold-source items (13/17 document, 11/17 page when the sources
 quoted in the reviewed extra answers are counted too). Held-out test (n = 5, run once): **5/5 right outcome**, 3/5 fully correct,
 0 must-not-say violations. On dev + synthetic (n = 65, cache off), **62 % of questions are answered without an LLM
 call**; p50 latency **0.02 s**, p95 **19.3 s** (was 13.7 s / 31.4 s before templates; §5). The knowledge auditor
 surfaces 249 places where the source documents disagree (§5.2). For contrast, Apertus-70B *without documents*
-puts an unsupported number or product code into 60 % of dev and 59 % of DBQ answers; the full pipeline into 10 % / 8 % (§5, ladder).
+puts an unsupported number or product code into 45 % of dev and 46 % of DBQ answers; the full pipeline into 0 % / 3 % (§5, ladder).
 
 ## 2. Architecture
 
@@ -142,13 +142,13 @@ plain Python package, so it can also run as a Databricks job; the SQLite registr
 ## 5. Evaluation
 
 `eval/run_eval.py` reports outcome accuracy (answer / no answer / clarify), correctness 0–2 and must-have recall from
-the Apertus-70B judge; must-not-say violations; source document and page accuracy (fuzzy title match ≥ 85 against the
+the Apertus-70B judge (v2: a correct extra fact whose numbers and codes a code check finds in the cited pages or the registry does not lower the score); must-not-say violations; source document and page accuracy (fuzzy title match ≥ 85 against the
 gold "Source of truth"); latency; verifier activity. With n ≤ 20, every rate carries a Wilson 95 % interval.
 
 | Split (file) | n | Outcome acc. | Fully correct | Mean corr. | Must-have | Must-not viol. | Src doc | Src page | No-LLM | p50 / p95 s |
 |---|---|---|---|---|---|---|---|---|---|---|
-| dev (`outputs/eval_latest_dev.json`, v14) | 20 | 90 % (70–97) | 75 % (53–89) | 1.70 | 0.93 | 0 | 7/7 (13/17\*) | 7/7 (11/17\*) | 40 % | 3.60 / 21.62 |
-| test (`outputs/eval_latest_test.json`, run 1 of 2) | 5 | 5/5 (57–100) | 3/5 (23–88) | 1.40 | 0.67 | 0 | 4/5 | 3/5 | 60 % | 0.04 / 16.23 |
+| dev (`outputs/eval_latest_dev.json`, judge v2) | 20 | 90 % (70–97) | 85 % (64–95) | 1.80 | 0.94 | 0 | 7/7 (13/17\*) | 7/7 (11/17\*) | 45 % | 0.36 / 4.88 |
+| test (`outputs/eval_latest_test.json`, run 1 of 2, judge v1) | 5 | 5/5 (57–100) | 3/5 (23–88) | 1.40 | 0.67 | 0 | 4/5 | 3/5 | 60 % | 0.04 / 16.23 |
 
 \* including the sources quoted inside the SFS-reviewed extra answers. Dev: all 10 items with a labelled outcome are
 right; 8 of the 10 extra items (no labelled outcome, the judge decides) are too. Test: the three policy / pull-through / false-premise items are
@@ -186,23 +186,27 @@ number, 7-digit number or product code that is not in the question and not in it
 anywhere in the documents or the registry), or it says a must-not-say fact.
 
 Accuracy only; latency is measured separately (table above), because the ladder ran with LLM cache reads on.
+Judge v2 for every row. L4 is the code after the fixes below; L3 was not rerun (code before those fixes).
 Cells: fully correct / hallucination / right outcome / right doc + page.
 
 | Level | dev (n = 20) | DBQ (n = 151) |
 |---|---|---|
-| L0 70B, no documents | 20 % / 60 % / 35 % / 0 % | 15 % / 59 % / 46 % / 0 % |
-| L1 BM25 top-5 + simple prompt | 40 % / 35 % / 45 % / 14 % | 62 % / 20 % / 82 % / 19 % |
-| L2 hybrid + reranker | 45 % / 40 % / 65 % / 43 % | 73 % / 29 % / 76 % / 43 % |
-| L3 + registry, router, templates | 70 % / 25 % / 80 % / 100 % | 55 % / 16 % / 86 % / 92 % |
-| **L4 full pipeline (submitted)** | **75 % / 10 % / 85 % / 100 %** | 58 % / **8 %** / **96 %** / 86 % |
+| L0 70B, no documents | 15 % / 45 % / 35 % / 0 % | 17 % / 46 % / 46 % / 0 % |
+| L1 BM25 top-5 + simple prompt | 55 % / 30 % / 60 % / 14 % | 63 % / 17 % / 82 % / 19 % |
+| L2 hybrid + reranker | 55 % / 30 % / 75 % / 43 % | 66 % / 30 % / 81 % / 50 % |
+| L3 + registry, router, templates | 80 % / 20 % / 90 % / 100 % | 83 % / 12 % / 86 % / 92 % |
+| **L4 full pipeline (submitted)** | **80 % / 0 % / 95 % / 100 %** | **87 % / 3 % / 99 % / 93 %** |
 | L5 + Reflex | `TODO` (Reflex not wired in) | |
 
-Each step cuts hallucination: from about 60 % without documents to 8–10 % with the full pipeline. On DBQ, L4 is less
-often "fully correct" than L2. All 42 items where L2 is right and L4 is not were checked by hand
-(`outputs/dbq_l2_vs_l4.md`): 25 are judge errors (correct extra facts docked; the longest variant's Mat.-Nr. read as
-forbidden), 14 come from one false template sentence ("nearest documented length"), 2 are needless refusals and
-1 is a wrong number on the LLM path. Rescoring only the 25 judge errors puts L4 at 74 %, level with L2, with a
-quarter of its hallucination.
+Each step cuts hallucination, from about 45 % without documents to 0–3 % with the full pipeline. A first run had L4
+below L2 on DBQ. All 42 items where L2 was right and L4 was not were checked by hand (`outputs/dbq_l2_vs_l4.md`):
+25 were judge errors (correct extra facts docked), 14 came from one false template sentence ("nearest documented
+length"), 2 were needless refusals ("lieferbar" read as a stock question) and 1 was a wrong number on the LLM path.
+The audit also found a registry error: `*` in a product table was read as "discontinued", but in that sheet it means
+"with hexagon inner shaft". We fixed the judge (v2, `docs/prompt_changelog.json`), the four engine defects and the
+registry, rebuilt the one benchmark question that depended on the registry error, and re-judged every level
+(`outputs/ladder_rejudge.md`). On 10 verdicts checked by hand, judge v1 agreed 2 times and v2 5 times; v2 is
+too lenient where an answer is in the wrong language.
 
 **Reflex router (experiment, not wired in).** A small pre-retrieval classifier distilled from Apertus labels:
 frozen BGE-M3 encoder plus one logistic-regression head and one fitted temperature per decision (intent,

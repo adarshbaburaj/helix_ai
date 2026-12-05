@@ -190,11 +190,49 @@ def write(items: list[dict]) -> None:
             f.write(json.dumps(it, ensure_ascii=False) + "\n")
 
 
+def refresh(ids: list[str]) -> list[dict]:
+    """Rebuild the named false-premise items from the current registry, with the generator's own rule (longest
+    documented variant + the item's original offset), leaving every other item untouched. A full regeneration
+    would reshuffle all samples whenever the variant pool changes (e.g. the registry '*' fix of 5 Dec 2026)."""
+    items = load()
+    vs = _sheet_variants()
+    changed = []
+    for it in items:
+        if it["ID"] not in ids:
+            continue
+        if it["Category"] != "dbq:false_premise":
+            raise SystemExit(f"{it['ID']}: refresh only rebuilds false-premise items")
+        old_hi = re.search(r"longest (\S+)$", it["Must-have facts"]).group(1)
+        old_asked = it["Must-have facts"].split(" not documented")[0]
+        code = next(v["code"] for v in T.q("SELECT code FROM variant WHERE item = ?", old_hi))
+        rows = [v for v in vs if v["code"] == code and v["length_mm"]]
+        hi = max(rows, key=lambda r: r["length_mm"])
+        num = lambda x: int(float(re.search(r"×(\d+(?:[.,]\d+)?)", x).group(1).replace(",", ".")))
+        fake = int(hi["length_mm"]) + (num(old_asked) - num(old_hi))
+        item = re.sub(r"×\d+(?:[.,]\d+)?", f"×{fake}", hi["item"], count=1)
+        if T.exists(item)["data"]["exists"] or not contains(page_text(hi["src_doc"], hi["src_page"]), hi["item"].split("×")[-1]):
+            raise SystemExit(f"{it['ID']}: rebuilt item {item} fails the generator checks")
+        lang = it["Language"]
+        it.update({"Question": Q["false_premise"][lang].format(item=item),
+                   "Expected answer": f"{item} is not in the documented range; the longest is {hi['item']} (Mat. no. {hi['mat_no']}).",
+                   "Must-have facts": f"{item} not documented; longest {hi['item']}",
+                   "Must not say": f"a material number for {item}",
+                   **_src(hi["src_doc"], hi["src_page"]), "_check": [hi["item"].split("×")[-1]], "_forbid": []})
+        changed.append(it)
+    write(items)
+    return changed
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--show", type=int, default=20)
+    ap.add_argument("--refresh", help="comma-separated IDs: rebuild only these false-premise items from the registry")
     a = ap.parse_args()
+    if a.refresh:
+        for it in refresh(a.refresh.split(",")):
+            print(json.dumps({k: v for k, v in it.items() if not k.startswith("_")}, ensure_ascii=False))
+        return
     items = make(a.seed)
     write(items)
     cats: dict[str, int] = {}

@@ -16,7 +16,7 @@ TEMPLATE_INTENTS = {"policy:price", "policy:ean", "policy:design", "policy:comme
 
 PU_Q = re.compile(r"(verpackung|vpe|\bve\b|packing|packaging|\bpu\b|stück|pieces|conditionnement|confezion|quantit)", re.I)
 # a second, different ask in the same question → the template would answer only half of it
-WHY_Q = re.compile(r"(warum|weshalb|wieso|\bwhy\b|pourquoi|perché|\bhow\b|\bwie\b(?! lang)|comment|\bcome\b|empfehl|recommend|"
+WHY_Q = re.compile(r"(warum|weshalb|wieso|\bwhy\b|pourquoi|perché|\bhow\b|\bwie\b(?! lang)|comment|\bcome\b(?!\s+(?:in|with)\b)|empfehl|recommend|"
                    r"conseill|consigli|sollte|should|unterschied|difference|alternativ)", re.I)
 
 SUB = {
@@ -143,7 +143,9 @@ def certain(ro, question: str) -> bool:
     if i == "lookup_matno":
         return bool(e["matnos"]) and not e["substrate"]
     if i == "lookup":
-        if len(e["codes"]) != 1 or e["substrate"] or e["membrane"]:
+        # a membrane word that is part of the asked item's own name (FI-P-6,8-TPO) is not a second ask
+        membrane_q = e["membrane"] and not any(e["membrane"].lower() in it.lower() for it in e["items"])
+        if len(e["codes"]) != 1 or e["substrate"] or membrane_q:
             return False
         wanted = [m for m in e["mm_values"] if m >= 10]
         return bool(e["items"] or wanted or LENGTH_Q.search(question)) and \
@@ -305,7 +307,7 @@ def _lookup(ro, fb, lang, question):
                   "it": f"La {code} è disponibile in {len(lens)} lunghezze da {_len(lo['length_mm'])} mm ({lo['item']}) a "
                         f"{_len(hi['length_mm'])} mm ({hi['item']})."}[lang])
         groups = F._pu_groups(lens)
-        if groups:
+        if groups and len(groups) <= 6:  # IR2-4,8 lists two packing units per length: 20+ groups would bury the answer
             pf = _fact(fb, lambda t: t.startswith(f"Packing units (PU) of {code}"))
             ids += [pf["id"]] if pf else []
             per = {"de": "für", "en": "for", "fr": "pour", "it": "per"}[lang]

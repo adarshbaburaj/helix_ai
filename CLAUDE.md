@@ -1,6 +1,7 @@
 # Project: helix_ai — SFS Product Knowledge Assistant (Hack Apertus Basel)
 
 Spec: docs/SPEC.md — read the relevant section before coding a module.
+Current state and what is left: docs/handover.md — read it first in a new session or after switching accounts.
 Python package: `src/helix_ai` (the spec's old name `sfsbot` was renamed to `helix_ai`).
 
 ## Hard rules

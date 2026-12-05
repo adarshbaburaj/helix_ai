@@ -272,13 +272,27 @@ def attribution_check(ans: dict, v: dict, owners=number_owners) -> dict:
         "number attribution: " + "; ".join(bad) + ". Put each material number directly after its own item"]}
 
 
+_CONJ = r"(?:\s*,?\s*(?:und|sowie|oder|and|or|et|ou|e|o)\b)?"
+_ART = r"(?:\s*(?:die|der|das|den|dem|seine|ihre|the|its|la|le|les|son|sa|il|lo|l'|la sua|il suo)\b)?"
+_DANGLING = re.compile(r"\b(?:und|sowie|oder|and|or|et|ou|e|o)\s+(?:die|der|das|den|the|its|la|le|il|lo)?\s*(?=[,.;:)]|$)"
+                       r"|\b(?:die|der|das|den|the|la|le|il)\s*(?=[,.;:)])", re.I)
+
+
 def strip_misattributed(ans: dict, v: dict) -> dict:
-    """Last resort after a failed repair: drop each misattributed number with its label / parentheses
-    ('(Material-Nr. 1814916)' → ''), keep the rest of the sentence. Confidence becomes low."""
+    """Last resort after a failed repair: remove each misattributed number as a whole phrase — '(Mat.-Nr. N)', or
+    '[und] [die] Materialnummer N' — so no fragment like '… und die, jedoch …' is left (DBQ-124). A sentence that still
+    reads broken afterwards is dropped. Confidence becomes low."""
     text = ans.get("answer") or ""
     for n in v.get("misattributed") or []:
-        lbl = rf"(?:(?:{_SHEET_LBL}|{_CAT_LBL})\s*:?\s*)?"
+        lbl = rf"(?:\s*(?:{_SHEET_LBL}|{_CAT_LBL})\s*(?:ist|is|est|è|:)?\s*)?"
         text = re.sub(rf"\s*\(\s*{lbl}{n}\s*\)", "", text, flags=re.I)
-        text = re.sub(rf"\s*,?\s*{lbl}{n}\b", "", text, flags=re.I)
+        text = re.sub(rf"{_CONJ}{_ART}{lbl}\s*{n}\b", "", text, flags=re.I)
+    out = []
+    for sent in sentences(text):
+        if _DANGLING.search(sent):
+            continue  # still broken: drop the sentence rather than show a fragment
+        out.append(sent)
+    text = " ".join(out)
     text = re.sub(r"\s+([.,;])", r"\1", text)
+    text = re.sub(r",\s*,", ",", text)
     return {**ans, "answer": text.strip(), "confidence": "low"}

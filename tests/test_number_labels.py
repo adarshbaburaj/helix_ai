@@ -73,3 +73,16 @@ def test_strip_misattributed_keeps_sentence():
     out = strip_misattributed(a, v)
     assert out["answer"] == "TIA-T25-6,3×90 mit Tülle RP50n, RP75n von 210 mm Länge. Klemmlänge 220–255 mm."
     assert out["confidence"] == "low"
+
+
+def test_strip_removes_whole_phrase_no_fragment():
+    """DBQ-124: '… und die Materialnummer 1808431, jedoch …' must not become '… und die, jedoch …'."""
+    from helix_ai.engine.verify import strip_misattributed
+    a = {"answer": "Die Preise für den Karton ASTL50/460-560 sind nicht angegeben. Die Produktinformationen enthalten die "
+                   "Artikelbezeichnung ASTL50/460-560, die Clamping-Länge von 460 bis 560 mm und die Materialnummer 1808431, "
+                   "jedoch keine Preisangaben."}
+    out = strip_misattributed(a, {"misattributed": ["1808431"]})["answer"]
+    assert "1808431" not in out and "und die," not in out and "und die ," not in out
+    assert out.endswith("460 bis 560 mm, jedoch keine Preisangaben.")
+    en = strip_misattributed({"answer": "It fits RP50n and its material no. 1814916, see p. 2."}, {"misattributed": ["1814916"]})
+    assert en["answer"] == "It fits RP50n, see p. 2."

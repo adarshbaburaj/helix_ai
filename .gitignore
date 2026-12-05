@@ -49,3 +49,9 @@ outputs/inventory.md
 outputs/media/
 src/web/node_modules/
 src/web/dist/
+
+# Android bridge: SDK path / credentials / build outputs, never commit
+src/android-bridge/**/local.properties
+src/android-bridge/**/.gradle/
+src/android-bridge/**/build/
+*.apk

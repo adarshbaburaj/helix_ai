@@ -181,6 +181,19 @@
    "latency_p50_s": 4.07,
    "latency_p95_s": 8.06,
    "no_llm_share": 0.4
+  },
+  {
+   "run": "20261205_010327_dev",
+   "label": "v13",
+   "tag": "v13 fallback chain (70B→8B→LLM_FALLBACK→evidence-only), evidence record, predrill viz; answers unchanged expected",
+   "correctness_mean": 1.65,
+   "correct_2": 0.75,
+   "outcome_accuracy": 0.85,
+   "must_have_recall": 0.91,
+   "src_page_accuracy": 1.0,
+   "latency_p50_s": 5.73,
+   "latency_p95_s": 9.56,
+   "no_llm_share": 0.4
   }
  ],
  "configs": [

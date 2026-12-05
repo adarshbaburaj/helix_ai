@@ -546,5 +546,27 @@
     "verifier_repairs": 2,
     "no_llm_share": 0.87,
     "llm_timeouts_70b": 0
+  },
+  {
+    "run": "20261205_010327_dev",
+    "split": "dev",
+    "tag": "v13 fallback chain (70B→8B→LLM_FALLBACK→evidence-only), evidence record, predrill viz; answers unchanged expected",
+    "judge": true,
+    "n": 20,
+    "outcome_accuracy": 0.85,
+    "correct_2": 0.75,
+    "correctness_mean": 1.65,
+    "must_have_recall": 0.91,
+    "must_not_violations": 1,
+    "src_doc_accuracy": 1.0,
+    "src_page_accuracy": 1.0,
+    "src_doc_accuracy_ext": 0.6470588235294118,
+    "src_page_accuracy_ext": 0.5882352941176471,
+    "latency_p50_s": 5.73,
+    "latency_p95_s": 9.56,
+    "verifier_claims_dropped": 6,
+    "verifier_repairs": 2,
+    "no_llm_share": 0.4,
+    "llm_timeouts_70b": 0
   }
 ]

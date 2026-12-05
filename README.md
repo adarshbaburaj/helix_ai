@@ -37,6 +37,11 @@ curl http://localhost:8000/api/health   # {"ok": true, "index": true, ...}; inde
 open http://localhost:8000              # dashboard
 ```
 
+Tested on 5 Dec 2026 from a clean checkout with no `data/` and no `.env`: `docker compose build` succeeds, the image contains
+no `/app/data`, and `docker compose up -d` serves the dashboard on `/` and `{"ok": true, "index": false, …}` on
+`/api/health`. The image is large (≈ 4.3 GB of baked-in retrieval models plus a 1.6 GB Python env; Docker reports
+11.5 GB on disk), and the first build takes about 20 min, mostly the Hugging Face downloads.
+
 Without `data/raw` the container still starts and `/api/health` answers with `"index": false`; add the data and run
 `docker compose restart` to build the index. To rebuild from scratch, delete `data/parsed`, `data/registry.sqlite` and
 `data/index`, then restart.

@@ -191,6 +191,10 @@ latency/accuracy).`
   Docker image: linux, CPU-only torch.
 - **Determinism:** temperature 0, on-disk LLM cache, fixed synthetic seed (`--seed 7`), pinned dependencies
   (`uv.lock`, `package-lock.json`), retrieval models pinned by name and baked into the image.
+- **Docker (verified 5 Dec 2026):** from a clean checkout with no `data/` and no `.env`, `docker compose build`
+  succeeds; the image holds no SFS data (no `/app/data`); the container starts, serves the dashboard, and
+  `/api/health` returns `ok` with `index: false` until `data/raw` is mounted. Image ≈ 4.3 GB retrieval models + 1.6 GB
+  Python env.
 - **Timing:** registry extraction takes seconds; BGE-M3 embeddings of 6,586 pages take 7 min on MPS (CPU in Docker is
   slower).
 - **Commands** (all output to `data/` and `outputs/`):

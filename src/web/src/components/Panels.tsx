@@ -416,12 +416,28 @@ const LEVEL_METRICS: { key: string; label: string; color: string }[] = [
   { key: "source", label: "right source", color: "#f2a600" },
 ];
 
+// axis label in at most two lines that fit the group width (the long level names used to be cut mid-word)
+function wrap2(t: string, max: number): string[] {
+  const words = t.split(/\s+/);
+  const lines = [""];
+  for (const w of words) {
+    const cur = lines[lines.length - 1];
+    if (!cur || (cur + " " + w).length <= max) lines[lines.length - 1] = cur ? cur + " " + w : w;
+    else if (lines.length < 2) lines.push(w);
+    else {
+      lines[1] = (lines[1] + " " + w).slice(0, max - 1) + "…";
+      break;
+    }
+  }
+  return lines;
+}
+
 function LevelSet({ name, s, levels, names }: { name: string; s: any; levels: string[]; names: Record<string, string> }) {
   const W = 720,
-    H = 200,
+    H = 212,
     x0 = 36,
     y0 = 12,
-    yb = H - 34;
+    yb = H - 46;
   const gw = (W - x0 - 10) / Math.max(1, levels.length);
   const bw = Math.min(16, (gw - 16) / LEVEL_METRICS.length - 2);
   const y = (v: number) => yb - (yb - y0) * v;
@@ -468,7 +484,11 @@ function LevelSet({ name, s, levels, names }: { name: string; s: any; levels: st
                 {lv}
               </text>
               <text x={x0 + i * gw + gw / 2} y={yb + 26} fontSize="8" textAnchor="middle" fill="#666666">
-                {(names[lv] ?? "").slice(0, 28)}
+                {wrap2(names[lv] ?? "", Math.floor(gw / 4.6)).map((ln, k) => (
+                  <tspan key={k} x={x0 + i * gw + gw / 2} dy={k ? 10 : 0}>
+                    {ln}
+                  </tspan>
+                ))}
               </text>
             </g>
           );
@@ -604,7 +624,8 @@ function Ladder({ l }: { l: any }) {
                 <th className="pr-3">n</th>
                 <th className="pr-3">outcome</th>
                 <th className="pr-3">no-LLM</th>
-                <th className="pr-3 w-[340px]">p50 ▮ / p95 ▯ (s)</th>
+                <th className="pr-3">p50 ▮ / p95 ▯</th>
+                <th className="pr-4 text-right whitespace-nowrap">p50 / p95 (s)</th>
                 <th>run</th>
               </tr>
             </thead>
@@ -619,10 +640,10 @@ function Ladder({ l }: { l: any }) {
                     <div className="relative h-4 w-[320px]">
                       <div className="absolute h-4 border border-zinc-400 rounded-sm" style={{ width: `${(c.latency_p95_s / maxLat) * 100}%` }} />
                       <div className="absolute h-4 bg-amber-500 rounded-sm" style={{ width: `${Math.max(0.5, (c.latency_p50_s / maxLat) * 100)}%` }} />
-                      <span className="absolute left-full ml-2 whitespace-nowrap">
-                        {c.latency_p50_s} / {c.latency_p95_s}
-                      </span>
                     </div>
+                  </td>
+                  <td className="pr-4 text-right tabular-nums whitespace-nowrap">
+                    {c.latency_p50_s} / {c.latency_p95_s}
                   </td>
                   <td className="mono text-zinc-500">
                     {c.run} · {c.splits}

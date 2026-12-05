@@ -34,11 +34,12 @@ function RoofSchematic({ zones, active, captures, onZone }: { zones: Zone[]; act
           <g key={z.id} onClick={() => onZone(z.id)} style={{ cursor: "pointer" }}>
             <rect x={x} y={10} width={w} height={H - 20} rx={6} fill={on ? "#fef3c7" : "#f4f4f5"} stroke={on ? "#b45309" : "#d4d4d8"} strokeWidth={on ? 2 : 1} />
             <text x={x + 10} y={32} fontSize="13" fontWeight={600} fill="#191919">{z.name}{on ? " (active)" : ""}</text>
-            <text x={x + 10} y={50} fontSize="11" fill="#666">{z.label}</text>
-            {caps.slice(0, 8).map((c, k) => (
+            <text x={x + 10} y={50} fontSize="11" fill="#666">{z.substrate} deck · {z.membrane} membrane</text>
+            <text x={x + 10} y={64} fontSize="11" fill="#666">{z.buildup_mm} mm build-up</text>
+            {caps.slice(0, 6).map((c, k) => (
               <g key={c.id}>
-                <circle cx={x + 22 + (k % 4) * ((w - 30) / 4)} cy={90 + Math.floor(k / 4) * 50} r={7} fill={c.confirmed.length ? "#0a7d1e" : "#a1a1aa"} />
-                <text x={x + 22 + (k % 4) * ((w - 30) / 4)} y={110 + Math.floor(k / 4) * 50} fontSize="9" textAnchor="middle" fill="#3f3f46">
+                <circle cx={x + 40 + (k % 3) * ((w - 60) / 3)} cy={95 + Math.floor(k / 3) * 45} r={7} fill={c.confirmed.length ? "#0a7d1e" : "#a1a1aa"} />
+                <text x={x + 40 + (k % 3) * ((w - 60) / 3)} y={115 + Math.floor(k / 3) * 45} fontSize="9" textAnchor="middle" fill="#3f3f46">
                   {c.confirmed[0]?.item ?? "not confirmed"}
                 </text>
                 <title>{`capture #${c.id} · ${new Date(c.ts * 1000).toLocaleTimeString()} · ${c.confirmed[0]?.item ?? "no registry match on the label"}`}</title>

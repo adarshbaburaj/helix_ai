@@ -27,7 +27,8 @@
   .pill.na { color:var(--muted); }
   #answer { white-space:pre-wrap; }
   input[type=text] { font:inherit; padding:10px; border-radius:10px; border:1px solid var(--line); flex:1; min-width:0; }
-  select { font:inherit; padding:8px; border-radius:10px; border:1px solid var(--line); background:#fff; }
+  select { font:inherit; padding:8px; border-radius:10px; border:1px solid var(--line); background:#fff; max-width:100%; min-width:0; flex:1; }
+  html, body { overflow-x:hidden; } header .row { width:100%; margin-left:0 !important; } .card { overflow:hidden; }
 </style>
 </head>
 <body>
@@ -95,7 +96,7 @@
   async function loadProject() {
     const p = await (await fetch(api("/api/field/project"))).json();
     $("proj").textContent = `${p.project.name} (fictional)`;
-    $("zone").innerHTML = p.project.zones.map(z => `<option value="${z.id}" ${z.id === p.project.active_zone ? "selected" : ""}>${z.name}: ${z.label}</option>`).join("");
+    $("zone").innerHTML = p.project.zones.map(z => `<option value="${z.id}" ${z.id === p.project.active_zone ? "selected" : ""}>${z.name} · ${z.substrate} / ${z.membrane} / ${z.buildup_mm} mm</option>`).join("");
   }
   $("zone").onchange = async () => { await fetch(api("/api/field/zone"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ zone: $("zone").value }) }); };
 

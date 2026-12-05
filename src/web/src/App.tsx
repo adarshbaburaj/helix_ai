@@ -18,7 +18,7 @@ const EXAMPLES = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("Ask");
+  const [tab, setTab] = useState<Tab>(() => (location.hash === "#field" ? "Field copilot" : "Ask"));
   const [q, setQ] = useState("");
   const [lang, setLang] = useState("");
   const [busy, setBusy] = useState(false);

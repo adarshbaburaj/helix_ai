@@ -5,6 +5,7 @@
 
 > This file is `docs/FIELD_SPEC.md` on main. Section 12 has the copy-paste prompts per session. Section 11 is the test checklist for Adarsh.
 > Facts in §1 were checked against the code at 07:15; anything marked **(new)** does not exist yet.
+> **Build plan for today: `docs/FIELD_FASTEST_PATH.md`** (the shortest route to the demo; it says what from this spec is cut).
 
 ---
 

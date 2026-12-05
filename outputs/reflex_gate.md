@@ -93,3 +93,61 @@ Not evaluated: held-out, fresh60, dev, test (by instruction). The dev eval in CL
 Gate status: gold part met (0.975 ≥ 0.949). The fresh60 criteria (≥ 0.95, beats the rule router, ECE ≤ 0.05) are **pending, to be scored by the project owner**.
 
 **Frozen.** Model `data/models/reflex/reflex_v3.joblib` sha256 `c3cca775630296512f162df9e129d19247d834f02e2dae5b3e89e05624160df4`; it uses the v2.1 heads `reflex_heads.joblib` sha256 `bc21ee543aaf04da1934bf7c1e2a80349b3fc6f606cfee442352467eb17600fd` (intent) and BGE-M3. Predict on a new file (no scoring): `uv run python -m helix_ai.reflex.train_v3 --predict IN.jsonl OUT.jsonl`. Numbers: `outputs/reflex_v3_metrics.json`.
+
+## v3: result on fresh60 (evaluated once)
+
+fresh60 questions generated with ChatGPT (dev only, no SFS documents shared), labels checked by hand. The file stays in data/ (never committed); this section quotes item numbers and labels only. Evaluated once with the frozen models (sha256 checked against the freeze in fb34486); nothing was tuned after seeing it. Gate as declared in 4674b08. ECE is judged on fresh60; 'beats the rule router' = strictly higher needs_clarification accuracy on fresh60. v2 = deterministic refit (`train_v3.refit_v2`).
+
+Contamination: 0 of 60 fresh60 items have BGE-M3 cosine ≥ 0.92 to a v3 training row (0 against train + cal); max 0.698, median of per-item max 0.616. Nothing dropped.
+
+**fresh60 (n = 60, needs_clarification = yes: 29)**
+
+| system | needs_clarification acc | missing_slot acc | nc ECE | nc recall / precision (yes) |
+|---|---|---|---|---|
+| v2 | 0.517 | 0.517 | 0.397 | 0.00 / 0.00 |
+| v2.1 | 0.567 | 0.533 | 0.315 | 0.14 / 0.80 |
+| **v3** | **0.533** | 0.533 | 0.471 | 0.07 / 0.67 |
+| rule router | 0.517 | 0.517 | – | 0.03 / 0.50 |
+
+**gold (template seeds + gold40, n = 79)**
+
+| system | needs_clarification acc | missing_slot acc | nc ECE | nc recall / precision (yes) |
+|---|---|---|---|---|
+| v2 | 0.949 | 0.911 | 0.026 | 1.00 / 0.67 |
+| v2.1 | 0.949 | 0.924 | 0.048 | 1.00 / 0.67 |
+| **v3** | **0.975** | 0.975 | 0.015 | 1.00 / 0.80 |
+| rule router | 0.899 | 0.899 | – | 0.00 / 0.00 |
+
+**fresh60 per language** (needs_clarification acc / missing_slot acc; Swiss German items are tagged de)
+
+| lang | n | v2 | v2.1 | v3 | rule router |
+|---|---|---|---|---|---|
+| de | 20 | 0.50 / 0.50 | 0.60 / 0.50 | 0.55 / 0.55 | 0.50 / 0.50 |
+| en | 15 | 0.47 / 0.47 | 0.60 / 0.53 | 0.53 / 0.53 | 0.53 / 0.53 |
+| fr | 15 | 0.60 / 0.60 | 0.53 / 0.60 | 0.53 / 0.53 | 0.53 / 0.53 |
+| it | 10 | 0.50 / 0.50 | 0.50 / 0.50 | 0.50 / 0.50 | 0.50 / 0.50 |
+
+**Named items** (gold → prediction, needs_clarification/missing_slot)
+
+| group | item | gold | v2 | v2.1 | v3 | rule router | v3 decided by |
+|---|---|---|---|---|---|---|---|
+| PVC given (22, 23, 33) | 22 | yes/buildup_mm | ✗ no/none | ✗ yes/none | ✗ no/none | ✗ no/none | model |
+| PVC given (22, 23, 33) | 23 | yes/buildup_mm | ✗ no/none | ✗ yes/none | ✗ no/none | ✗ no/none | model |
+| PVC given (22, 23, 33) | 33 | yes/substrate | ✗ no/none | ✗ no/none | ✗ no/none | ✗ no/none | model |
+| item 56 | 56 | yes/membrane | ✗ no/none | ✗ no/none | ✗ no/none | ✗ no/none | model |
+| Swiss German (4, 19, 52) | 4 | yes/product_code | ✗ no/none | ✗ no/none | ✗ no/none | ✗ no/none | model |
+| Swiss German (4, 19, 52) | 19 | no/none | ✓ no/none | ✓ no/none | ✓ no/none | ✓ no/none | model |
+| Swiss German (4, 19, 52) | 52 | yes/substrate | ✗ no/none | ✗ no/none | ✗ no/none | ✗ no/none | model |
+
+v3 needs_clarification errors on fresh60: 28 (items 2 [yes/substrate → no/none, model], 4 [yes/product_code → no/none, model], 8 [yes/buildup_mm → no/none, model], 9 [yes/membrane → no/none, model], 11 [yes/product_code → no/none, model], 15 [yes/substrate → no/none, model], 20 [yes/substrate → no/none, model], 22 [yes/buildup_mm → no/none, model], 23 [yes/buildup_mm → no/none, model], 24 [yes/membrane → no/none, model], 27 [yes/membrane → no/none, model], 28 [no/none → yes/product_code, model], 31 [yes/buildup_mm → no/none, model], 33 [yes/substrate → no/none, model], 34 [yes/product_code → no/none, model], 35 [yes/substrate → no/none, model], 40 [yes/membrane → no/none, model], 41 [yes/product_code → no/none, model], 42 [yes/buildup_mm → no/none, model], 43 [yes/substrate → no/none, model], 47 [yes/product_code → no/none, model], 49 [yes/substrate → no/none, model], 51 [yes/buildup_mm → no/none, model], 52 [yes/substrate → no/none, model], 54 [yes/membrane → no/none, model], 56 [yes/membrane → no/none, model], 57 [yes/buildup_mm → no/none, model], 60 [yes/membrane → no/none, model]).
+
+**Gate (4674b08)**
+
+| criterion | value | pass |
+|---|---|---|
+| needs_clarification acc on fresh60 ≥ 0.95 | 0.533 | no |
+| needs_clarification acc on gold ≥ 0.949 | 0.975 | yes |
+| beats the rule router on fresh60 | 0.533 vs 0.517 | yes |
+| needs_clarification ECE ≤ 0.05 (fresh60) | 0.471 (gold 0.015) | no |
+
+**Result: FAIL: Reflex stays an experiment, no wiring. Failed: nc_fresh60_ge_0.95, nc_ece_fresh60_le_0.05.** Numbers: `reflex_v3_fresh60.json`.

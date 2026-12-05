@@ -1,0 +1,770 @@
+{
+ "frozen_sha256": {
+  "reflex_v3.joblib": "c3cca775630296512f162df9e129d19247d834f02e2dae5b3e89e05624160df4",
+  "reflex_heads.joblib": "bc21ee543aaf04da1934bf7c1e2a80349b3fc6f606cfee442352467eb17600fd"
+ },
+ "contamination": {
+  "threshold": 0.92,
+  "n_ge_train": 0,
+  "n_ge_train_cal": 0,
+  "items_ge_train": [],
+  "max_cos_train": 0.6979490518569946,
+  "median_max_cos_train": 0.6157461404800415
+ },
+ "scores": {
+  "fresh60": {
+   "v2": {
+    "n": 60,
+    "nc_acc": 0.5166666666666667,
+    "missing_slot_acc": 0.5166666666666667,
+    "nc_ece": 0.397214271624883,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 29
+   },
+   "v2.1": {
+    "n": 60,
+    "nc_acc": 0.5666666666666667,
+    "missing_slot_acc": 0.5333333333333333,
+    "nc_ece": 0.31509192983309425,
+    "nc_recall_yes": 0.13793103448275862,
+    "nc_precision_yes": 0.8,
+    "n_yes_gold": 29
+   },
+   "v3": {
+    "n": 60,
+    "nc_acc": 0.5333333333333333,
+    "missing_slot_acc": 0.5333333333333333,
+    "nc_ece": 0.4711932336301764,
+    "nc_recall_yes": 0.06896551724137931,
+    "nc_precision_yes": 0.6666666666666666,
+    "n_yes_gold": 29
+   },
+   "rule router": {
+    "n": 60,
+    "nc_acc": 0.5166666666666667,
+    "missing_slot_acc": 0.5166666666666667,
+    "nc_ece": null,
+    "nc_recall_yes": 0.034482758620689655,
+    "nc_precision_yes": 0.5,
+    "n_yes_gold": 29
+   }
+  },
+  "gold": {
+   "v2": {
+    "n": 79,
+    "nc_acc": 0.9493670886075949,
+    "missing_slot_acc": 0.9113924050632911,
+    "nc_ece": 0.025642982766598092,
+    "nc_recall_yes": 1.0,
+    "nc_precision_yes": 0.6666666666666666,
+    "n_yes_gold": 8
+   },
+   "v2.1": {
+    "n": 79,
+    "nc_acc": 0.9493670886075949,
+    "missing_slot_acc": 0.9240506329113924,
+    "nc_ece": 0.04752049189579639,
+    "nc_recall_yes": 1.0,
+    "nc_precision_yes": 0.6666666666666666,
+    "n_yes_gold": 8
+   },
+   "v3": {
+    "n": 79,
+    "nc_acc": 0.9746835443037974,
+    "missing_slot_acc": 0.9746835443037974,
+    "nc_ece": 0.015306595251000973,
+    "nc_recall_yes": 1.0,
+    "nc_precision_yes": 0.8,
+    "n_yes_gold": 8
+   },
+   "rule router": {
+    "n": 79,
+    "nc_acc": 0.8987341772151899,
+    "missing_slot_acc": 0.8987341772151899,
+    "nc_ece": null,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 8
+   }
+  }
+ },
+ "by_lang": {
+  "de": {
+   "v2": {
+    "n": 20,
+    "nc_acc": 0.5,
+    "missing_slot_acc": 0.5,
+    "nc_ece": 0.39988292753696436,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 10
+   },
+   "v2.1": {
+    "n": 20,
+    "nc_acc": 0.6,
+    "missing_slot_acc": 0.5,
+    "nc_ece": 0.3199918866157532,
+    "nc_recall_yes": 0.2,
+    "nc_precision_yes": 1.0,
+    "n_yes_gold": 10
+   },
+   "v3": {
+    "n": 20,
+    "nc_acc": 0.55,
+    "missing_slot_acc": 0.55,
+    "nc_ece": 0.44685653914398116,
+    "nc_recall_yes": 0.1,
+    "nc_precision_yes": 1.0,
+    "n_yes_gold": 10
+   },
+   "rule router": {
+    "n": 20,
+    "nc_acc": 0.5,
+    "missing_slot_acc": 0.5,
+    "nc_ece": null,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 10
+   }
+  },
+  "en": {
+   "v2": {
+    "n": 15,
+    "nc_acc": 0.4666666666666667,
+    "missing_slot_acc": 0.4666666666666667,
+    "nc_ece": 0.4299970189730326,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 8
+   },
+   "v2.1": {
+    "n": 15,
+    "nc_acc": 0.6,
+    "missing_slot_acc": 0.5333333333333333,
+    "nc_ece": 0.414828089872996,
+    "nc_recall_yes": 0.25,
+    "nc_precision_yes": 1.0,
+    "n_yes_gold": 8
+   },
+   "v3": {
+    "n": 15,
+    "nc_acc": 0.5333333333333333,
+    "missing_slot_acc": 0.5333333333333333,
+    "nc_ece": 0.4663748946980999,
+    "nc_recall_yes": 0.125,
+    "nc_precision_yes": 1.0,
+    "n_yes_gold": 8
+   },
+   "rule router": {
+    "n": 15,
+    "nc_acc": 0.5333333333333333,
+    "missing_slot_acc": 0.5333333333333333,
+    "nc_ece": null,
+    "nc_recall_yes": 0.125,
+    "nc_precision_yes": 1.0,
+    "n_yes_gold": 8
+   }
+  },
+  "fr": {
+   "v2": {
+    "n": 15,
+    "nc_acc": 0.6,
+    "missing_slot_acc": 0.6,
+    "nc_ece": 0.3873937408129375,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 6
+   },
+   "v2.1": {
+    "n": 15,
+    "nc_acc": 0.5333333333333333,
+    "missing_slot_acc": 0.6,
+    "nc_ece": 0.32964864174524944,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 6
+   },
+   "v3": {
+    "n": 15,
+    "nc_acc": 0.5333333333333333,
+    "missing_slot_acc": 0.5333333333333333,
+    "nc_ece": 0.4817941805658426,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 6
+   },
+   "rule router": {
+    "n": 15,
+    "nc_acc": 0.5333333333333333,
+    "missing_slot_acc": 0.5333333333333333,
+    "nc_ece": null,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 6
+   }
+  },
+  "it": {
+   "v2": {
+    "n": 10,
+    "nc_acc": 0.5,
+    "missing_slot_acc": 0.5,
+    "nc_ece": 0.4927196562290192,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 5
+   },
+   "v2.1": {
+    "n": 10,
+    "nc_acc": 0.5,
+    "missing_slot_acc": 0.5,
+    "nc_ece": 0.49406003952026367,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 5
+   },
+   "v3": {
+    "n": 10,
+    "nc_acc": 0.5,
+    "missing_slot_acc": 0.5,
+    "nc_ece": 0.5111927105971821,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 5
+   },
+   "rule router": {
+    "n": 10,
+    "nc_acc": 0.5,
+    "missing_slot_acc": 0.5,
+    "nc_ece": null,
+    "nc_recall_yes": 0.0,
+    "nc_precision_yes": 0.0,
+    "n_yes_gold": 5
+   }
+  }
+ },
+ "items": {
+  "PVC given (22, 23, 33)": [
+   {
+    "n": 22,
+    "gold": {
+     "needs_clarification": "yes",
+     "missing_slot": "buildup_mm"
+    },
+    "v2": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2.1": {
+     "needs_clarification": "yes",
+     "missing_slot": "none"
+    },
+    "v3": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "rule router": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3_why": "model"
+   },
+   {
+    "n": 23,
+    "gold": {
+     "needs_clarification": "yes",
+     "missing_slot": "buildup_mm"
+    },
+    "v2": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2.1": {
+     "needs_clarification": "yes",
+     "missing_slot": "none"
+    },
+    "v3": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "rule router": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3_why": "model"
+   },
+   {
+    "n": 33,
+    "gold": {
+     "needs_clarification": "yes",
+     "missing_slot": "substrate"
+    },
+    "v2": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2.1": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "rule router": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3_why": "model"
+   }
+  ],
+  "item 56": [
+   {
+    "n": 56,
+    "gold": {
+     "needs_clarification": "yes",
+     "missing_slot": "membrane"
+    },
+    "v2": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2.1": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "rule router": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3_why": "model"
+   }
+  ],
+  "Swiss German (4, 19, 52)": [
+   {
+    "n": 4,
+    "gold": {
+     "needs_clarification": "yes",
+     "missing_slot": "product_code"
+    },
+    "v2": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2.1": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "rule router": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3_why": "model"
+   },
+   {
+    "n": 19,
+    "gold": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2.1": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "rule router": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3_why": "model"
+   },
+   {
+    "n": 52,
+    "gold": {
+     "needs_clarification": "yes",
+     "missing_slot": "substrate"
+    },
+    "v2": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v2.1": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "rule router": {
+     "needs_clarification": "no",
+     "missing_slot": "none"
+    },
+    "v3_why": "model"
+   }
+  ]
+ },
+ "v3_nc_errors_fresh60": [
+  {
+   "n": 2,
+   "lang": "en",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes"
+   ]
+  },
+  {
+   "n": 4,
+   "lang": "de",
+   "gold": "yes/product_code",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": []
+  },
+  {
+   "n": 8,
+   "lang": "fr",
+   "gold": "yes/buildup_mm",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "items",
+    "membrane",
+    "membrane_thickness_mm",
+    "substrate",
+    "systems"
+   ]
+  },
+  {
+   "n": 9,
+   "lang": "de",
+   "gold": "yes/membrane",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane_thickness_mm",
+    "buildup_mm",
+    "systems"
+   ]
+  },
+  {
+   "n": 11,
+   "lang": "it",
+   "gold": "yes/product_code",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": []
+  },
+  {
+   "n": 15,
+   "lang": "de",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "membrane",
+    "membrane_thickness_mm",
+    "buildup_mm"
+   ]
+  },
+  {
+   "n": 20,
+   "lang": "it",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "membrane",
+    "buildup_mm"
+   ]
+  },
+  {
+   "n": 22,
+   "lang": "en",
+   "gold": "yes/buildup_mm",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "items",
+    "membrane",
+    "membrane_thickness_mm",
+    "substrate",
+    "systems"
+   ]
+  },
+  {
+   "n": 23,
+   "lang": "de",
+   "gold": "yes/buildup_mm",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane",
+    "membrane_thickness_mm",
+    "substrate"
+   ]
+  },
+  {
+   "n": 24,
+   "lang": "fr",
+   "gold": "yes/membrane",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane_thickness_mm",
+    "substrate",
+    "buildup_mm"
+   ]
+  },
+  {
+   "n": 27,
+   "lang": "en",
+   "gold": "yes/membrane",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "items",
+    "substrate",
+    "buildup_mm",
+    "board",
+    "systems"
+   ]
+  },
+  {
+   "n": 28,
+   "lang": "fr",
+   "gold": "no/none",
+   "v3": "yes/product_code",
+   "why": "model",
+   "slots_found": [
+    "substrate"
+   ]
+  },
+  {
+   "n": 31,
+   "lang": "it",
+   "gold": "yes/buildup_mm",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane",
+    "substrate",
+    "buildup_mm"
+   ]
+  },
+  {
+   "n": 33,
+   "lang": "fr",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "membrane",
+    "membrane_thickness_mm",
+    "buildup_mm"
+   ]
+  },
+  {
+   "n": 34,
+   "lang": "en",
+   "gold": "yes/product_code",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": []
+  },
+  {
+   "n": 35,
+   "lang": "de",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "items"
+   ]
+  },
+  {
+   "n": 40,
+   "lang": "it",
+   "gold": "yes/membrane",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "substrate",
+    "buildup_mm",
+    "systems"
+   ]
+  },
+  {
+   "n": 41,
+   "lang": "fr",
+   "gold": "yes/product_code",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "substrate"
+   ]
+  },
+  {
+   "n": 42,
+   "lang": "de",
+   "gold": "yes/buildup_mm",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "substrate"
+   ]
+  },
+  {
+   "n": 43,
+   "lang": "en",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "membrane",
+    "membrane_thickness_mm",
+    "buildup_mm"
+   ]
+  },
+  {
+   "n": 47,
+   "lang": "de",
+   "gold": "yes/product_code",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "items",
+    "membrane"
+   ]
+  },
+  {
+   "n": 49,
+   "lang": "fr",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "items"
+   ]
+  },
+  {
+   "n": 51,
+   "lang": "en",
+   "gold": "yes/buildup_mm",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane",
+    "substrate",
+    "buildup_mm"
+   ]
+  },
+  {
+   "n": 52,
+   "lang": "de",
+   "gold": "yes/substrate",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane",
+    "buildup_mm",
+    "systems"
+   ]
+  },
+  {
+   "n": 54,
+   "lang": "it",
+   "gold": "yes/membrane",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane_thickness_mm",
+    "substrate",
+    "buildup_mm",
+    "systems"
+   ]
+  },
+  {
+   "n": 56,
+   "lang": "de",
+   "gold": "yes/membrane",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "items",
+    "systems"
+   ]
+  },
+  {
+   "n": 57,
+   "lang": "fr",
+   "gold": "yes/buildup_mm",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "membrane",
+    "substrate"
+   ]
+  },
+  {
+   "n": 60,
+   "lang": "en",
+   "gold": "yes/membrane",
+   "v3": "no/none",
+   "why": "model",
+   "slots_found": [
+    "codes",
+    "membrane_thickness_mm",
+    "substrate",
+    "buildup_mm",
+    "systems"
+   ]
+  }
+ ],
+ "gate": {
+  "nc_fresh60_ge_0.95": false,
+  "nc_gold_ge_0.949": true,
+  "beats_rule_on_fresh60": true,
+  "nc_ece_fresh60_le_0.05": false
+ },
+ "passed": false,
+ "label_counts_fresh60": {
+  "none": 31,
+  "substrate": 8,
+  "product_code": 7,
+  "buildup_mm": 7,
+  "membrane": 7
+ }
+}

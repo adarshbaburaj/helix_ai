@@ -47,6 +47,7 @@ def card(code: str) -> dict:
             params.append({"param": r["param"], "label": PARAM_LABEL[r["param"]], "value": r["raw"] or f"{r['value']} {r['unit'] or ''}",
                            "substrate": r["substrate"], "src_doc": r["src_doc"], "src_page": r["src_page"]})
     return {"code": code, "family": p.get("family"), "summary": _first_sentence(p.get("description")),
+            "description": (p.get("description") or "")[:600],
             "coating": p.get("coating"), "material": p.get("material"),
             "use_on": [s for s in documented if s != "critical"],
             "not_documented_on": [s for s in SUBSTRATES if s not in documented],
@@ -83,6 +84,8 @@ def _line_hits(text: str) -> dict:
     unknown = None
     if not items and not codes and not numbers:
         m = CODE_LIKE.search(text.upper())
+        if m:  # report it as printed, not upper-cased
+            m = re.search(re.escape(m.group(0)), text, re.I) or m
         unknown = m.group(0) if m else None
     return {"items": items, "codes": codes, "numbers": numbers, "unknown": unknown}
 

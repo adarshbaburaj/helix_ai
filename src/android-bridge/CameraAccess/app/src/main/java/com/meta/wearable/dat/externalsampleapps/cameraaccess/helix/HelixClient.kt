@@ -156,8 +156,11 @@ object HelixClient {
           val o =
               JSONObject(
                   post("${baseUrl.trimEnd('/')}/api/field/capture", "multipart/form-data; boundary=$b", body.toByteArray(), 30_000))
+          // Swiss German read-out of the product (what it is, where to use it, speed, warnings), made by the server
+          val spoken = o.optJSONObject("spoken")?.optString("gsw").orEmpty()
           val conf = o.optJSONArray("confirmed")
-          if (conf != null && conf.length() > 0) {
+          if (spoken.isNotBlank()) spoken
+          else if (conf != null && conf.length() > 0) {
             val c = conf.getJSONObject(0)
             "${c.optString("item")}, ${c.optString("mat_no")}"
           } else null

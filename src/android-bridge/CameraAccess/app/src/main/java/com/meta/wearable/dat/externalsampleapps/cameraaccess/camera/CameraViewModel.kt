@@ -869,7 +869,7 @@ class CameraViewModel(
                   question = "photo", answer = line, text = line, confidenceLabel = "", voiceUrl = null, voiceError = null,
                   transcript = null, totalSeconds = null))
             }
-            if (confirmed != null) HelixClient.speak(base, confirmed, null).onSuccess { u -> u?.let { helixVoice.play(base.trimEnd('/') + it) } }
+            if (confirmed != null) HelixClient.speak(base, confirmed, "de").onSuccess { u -> u?.let { helixVoice.play(base.trimEnd('/') + it) } }
           }
           .onFailure { e -> _helix.update { it.copy(phase = HelixPhase.FAILED, error = e.message ?: e.toString()) } }
       return

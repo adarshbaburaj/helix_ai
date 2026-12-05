@@ -28,7 +28,8 @@ _COMMA = {"de": " Komma ", "en": " point ", "fr": " virgule ", "it": " virgola "
 
 def speakable(text: str, lang: str) -> str:
     lang = lang if lang in NUM_WORDS else "en"
-    t = text.replace("×", _TIMES[lang])
+    t = re.sub(r"(?<=\d)\s*[xX]\s*(?=\d)", "×", text)  # "6,1x300" as printed on labels
+    t = t.replace("×", _TIMES[lang])
     t = re.sub(r"(\d)\s*[–-]\s*(\d)", _TO[lang], t)
     t = re.sub(r"(?<=\d),(?=\d)", _COMMA[lang], t)
     for k, v in NUM_WORDS[lang].items():

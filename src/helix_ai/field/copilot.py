@@ -92,12 +92,18 @@ def capture(image: bytes | None, source: str = "phone", label_text: str | None =
     z = m.zone(zone)
     cid = m.add_capture(img_name, rd.get("text", ""), pv.get("decision", "unknown"), confirmed, pv.get("codes", []), source,
                         zone=z["id"])
+    from . import live
     try:  # AR overlay for the photo: label boxes + registry card, from the same OCR result (no second read)
-        from . import live
         ar = live.labels_from_ocr(rd) if rd.get("lines") else []
     except Exception:  # noqa: BLE001
         ar = []
-    return {"capture_id": cid, "image_url": f"/api/field/media/{img_name}" if img_name else None, "ocr": rd, "ar": ar, "faces_blurred": faces_n,
+    # what the glasses say about the photo (registry facts only, Swiss German + English); typed label text has no boxes
+    from . import photo_speech
+    spk_labels = ar or [{"status": "confirmed", "item": c["item"], "code": c["code"], "mat_no": c["mat_no"],
+                         "card": live.card(c["code"])} for c in confirmed]
+    spoken = {lg: photo_speech.for_photo(spk_labels, lg) for lg in ("gsw", "en")}
+    return {"capture_id": cid, "image_url": f"/api/field/media/{img_name}" if img_name else None, "ocr": rd, "ar": ar,
+            "faces_blurred": faces_n, "spoken": spoken,
             "decision": pv.get("decision"), "confirmed": confirmed, "codes_unconfirmed": pv.get("codes", []),
             "misread": pv.get("misread", []), "zone": z, "compatibility": compatibility(confirmed, z),
             "t_capture_s": round(time.perf_counter() - t0, 3), "_pv": pv}

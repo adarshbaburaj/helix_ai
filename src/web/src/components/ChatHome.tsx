@@ -306,6 +306,21 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
       setSpeaking(null);
     }
   };
+  // read a photo's product description aloud (Swiss German unless English is selected)
+  const listenPhoto = async (m: Msg) => {
+    const sp = m.capture?.spoken;
+    const text = lang === "en" ? sp?.en : sp?.gsw;
+    if (!text) return;
+    setSpeaking(m.id);
+    try {
+      const r = await fetch("/api/field/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang: lang === "en" ? "en" : "de" }) });
+      const j = await r.json();
+      if (j.voice_url) play(m.id, j.voice_url);
+      else setSpeaking(null);
+    } catch {
+      setSpeaking(null);
+    }
+  };
   const openSrc = (refs: SourceRef[], i = 0) => setSrc({ refs, active: i });
   const citeRefs = (r: AskResult): SourceRef[] => r.citations.filter((c) => c.page).map((c) => ({ doc_id: c.doc_id, page: c.page as number, quote: c.quote, label: c.citation }));
   const stages = rec.recording ? [] : msgs.at(-2)?.voice ? STAGES_AUDIO : STAGES_TEXT;
@@ -417,7 +432,7 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
                   <div className="text-white/45 text-sm mt-2">Hold the space bar to talk.</div>
                 </div>
               )}
-              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} onRemove={() => setMsgs((ms) => ms.filter((x) => x.id !== m.id))} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => (m.voiceUrl ? play(m.id, m.voiceUrl) : listen(m))} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} clips={clips} />))}
+              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} onRemove={() => setMsgs((ms) => ms.filter((x) => x.id !== m.id))} onListen={() => listenPhoto(m)} speaking={speaking === m.id} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => (m.voiceUrl ? play(m.id, m.voiceUrl) : listen(m))} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} clips={clips} />))}
               <div ref={endRef} className="h-40" />
             </div>
           </div>
@@ -613,7 +628,7 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
   );
 }
 
-function UserBubble({ m, onRemove }: { m: Msg; onRemove: () => void }) {
+function UserBubble({ m, onRemove, onListen, speaking }: { m: Msg; onRemove: () => void; onListen: () => void; speaking: boolean }) {
   const hasPhoto = !!(m.capture || m.photo);
   return (
     <div className="group relative flex flex-col items-end gap-2 fade-up">
@@ -630,6 +645,14 @@ function UserBubble({ m, onRemove }: { m: Msg; onRemove: () => void }) {
       {m.capture && (
         <div className="w-full max-w-[680px]">
           <PhotoLabel capture={m.capture} big />
+          {m.capture.spoken?.gsw && (
+            <div className="mt-2 flex items-start gap-2 text-[13px] text-white/75">
+              <button onClick={onListen} className={`shrink-0 glass rounded-full px-3 py-1 text-xs ${speaking ? "text-amber-200" : ""}`} title="read the product description aloud">
+                {speaking ? "🔊 speaking…" : "🔊 listen"}
+              </button>
+              <span className="italic leading-snug">{m.capture.spoken.gsw}</span>
+            </div>
+          )}
         </div>
       )}
       {(m.text || m.voice) && (

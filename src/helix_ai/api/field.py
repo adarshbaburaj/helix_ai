@@ -93,7 +93,18 @@ async def capture(image: UploadFile | None = File(None), label_text: str | None 
     c = await loop.run_in_executor(None, lambda: FC.capture(data, source, label_text))
     out = _clean_capture(c)
     await _hub().broadcast({"type": "field_capture", "ts": time.time(), "source": source, "capture": out})
+    if source == "glasses" and (out.get("spoken") or {}).get("gsw"):
+        # make the Swiss German read-out now, so the glasses app's /speak call for it is a cache hit
+        from ..voice import tts
+        loop.run_in_executor(None, lambda: _try(tts.speak, out["spoken"]["gsw"], "de"))
     return out
+
+
+def _try(f, *a):
+    try:
+        return f(*a)
+    except Exception:  # noqa: BLE001  (voice is optional)
+        return None
 
 
 _RECENT: list[dict] = []  # last turns (any source) so the glasses app can speak answers asked on the dashboard

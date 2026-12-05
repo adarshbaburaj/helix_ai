@@ -14,15 +14,24 @@ import httpx
 from ..config import assert_host_allowed, settings
 
 MEDIA = settings.data_dir / "media"
-NUM_WORDS_DE = {"rpm": "Umdrehungen pro Minute", "U/min": "Umdrehungen pro Minute", "mm": "Millimeter", "Ah": "Amperestunden"}
-NUM_WORDS_EN = {"rpm": "revolutions per minute", "mm": "millimetres", "Ah": "amp hours"}
+NUM_WORDS = {
+    "de": {"rpm": "Umdrehungen pro Minute", "U/min": "Umdrehungen pro Minute", "mm": "Millimeter", "Ah": "Amperestunden"},
+    "en": {"rpm": "revolutions per minute", "mm": "millimetres", "Ah": "amp hours"},
+    "fr": {"rpm": "tours par minute", "tr/min": "tours par minute", "mm": "millimètres", "Ah": "ampères-heures"},
+    "it": {"rpm": "giri al minuto", "giri/min": "giri al minuto", "mm": "millimetri", "Ah": "ampere-ora"},
+}
+NUM_WORDS_DE, NUM_WORDS_EN = NUM_WORDS["de"], NUM_WORDS["en"]
+_TIMES = {"de": " mal ", "en": " by ", "fr": " fois ", "it": " per "}
+_TO = {"de": r"\1 bis \2", "en": r"\1 to \2", "fr": r"\1 à \2", "it": r"\1 a \2"}
+_COMMA = {"de": " Komma ", "en": " point ", "fr": " virgule ", "it": " virgola "}
 
 
 def speakable(text: str, lang: str) -> str:
-    t = text.replace("×", " mal " if lang == "de" else " by ")
-    t = re.sub(r"(\d)\s*[–-]\s*(\d)", r"\1 bis \2" if lang == "de" else r"\1 to \2", t)
-    t = re.sub(r"(?<=\d),(?=\d)", " Komma " if lang == "de" else " point ", t)
-    for k, v in (NUM_WORDS_DE if lang == "de" else NUM_WORDS_EN).items():
+    lang = lang if lang in NUM_WORDS else "en"
+    t = text.replace("×", _TIMES[lang])
+    t = re.sub(r"(\d)\s*[–-]\s*(\d)", _TO[lang], t)
+    t = re.sub(r"(?<=\d),(?=\d)", _COMMA[lang], t)
+    for k, v in NUM_WORDS[lang].items():
         t = re.sub(rf"(?<=\d)\s*{re.escape(k)}\b", f" {v}", t)
     return t.replace("ß", "ss")
 

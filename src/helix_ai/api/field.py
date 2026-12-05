@@ -144,6 +144,24 @@ def memory_feedback(qa_id: int, body: MemoryFeedbackIn) -> dict:
         raise HTTPException(400, str(e))
 
 
+class SpeakIn(BaseModel):
+    text: str
+    lang: str = "en"
+
+
+@router.post("/speak")
+async def speak_now(body: SpeakIn) -> dict:
+    """Read a (verified) answer line aloud on demand, when automatic voice is switched off in the UI."""
+    from ..voice import tts
+    loop = asyncio.get_running_loop()
+    lang = body.lang if body.lang in ("de", "en", "fr", "it") else "en"
+    try:
+        url = await loop.run_in_executor(None, lambda: tts.speak(body.text[:600], lang))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"text-to-speech failed: {e!r}"[:200])
+    return {"voice_url": url}
+
+
 @router.get("/voice/{tid}")
 async def voice(tid: int, timeout: float = 20.0) -> dict:
     loop = asyncio.get_running_loop()

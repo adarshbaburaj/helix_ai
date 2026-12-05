@@ -49,7 +49,17 @@ let _id = 1;
 export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (t: string) => void; live: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [q, setQ] = useState("");
-  const [lang, setLang] = useState("");
+  const [lang, setLangRaw] = useState(() => localStorage.getItem("helix-lang") || "");
+  const setLang = (l: string) => {
+    setLangRaw(l);
+    localStorage.setItem("helix-lang", l);
+  };
+  const [speakOn, setSpeakOnRaw] = useState(() => localStorage.getItem("helix-speak") !== "0");
+  const setSpeakOn = (v: boolean) => {
+    setSpeakOnRaw(v);
+    localStorage.setItem("helix-speak", v ? "1" : "0");
+    if (!v) audioRef.current?.pause();
+  };
   const [busy, setBusy] = useState(false);
   const [project, setProject] = useState<any>(null);
   const [lastCap, setLastCap] = useState<any>(null);
@@ -149,6 +159,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
       if (lang) fd.append("lang", lang);
       fd.append("source", "dashboard");
       fd.append("user", userName() || "anonymous");
+      fd.append("speak", speakOn ? "true" : "false");
       const r = await fetch("/api/field/turn", { method: "POST", body: fd });
       if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
       const j = await r.json();
@@ -160,6 +171,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
         ),
       );
       loadProject();
+      if (speakOn)
       fetch(`/api/field/voice/${j.turn_id}`)
         .then((v) => (v.ok ? v.json() : null))
         .then((v) => {
@@ -176,6 +188,20 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
     }
   };
 
+  const listen = async (m: Msg) => {
+    if (!m.res) return;
+    setSpeaking(m.id);
+    try {
+      const r = await fetch("/api/field/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: m.res.voice || m.res.answer, lang: m.res.lang }) });
+      const j = await r.json();
+      if (j.voice_url) {
+        setMsgs((ms) => ms.map((x) => (x.id === m.id ? { ...x, voiceUrl: j.voice_url } : x)));
+        play(m.id, j.voice_url);
+      } else setSpeaking(null);
+    } catch {
+      setSpeaking(null);
+    }
+  };
   const openSrc = (refs: SourceRef[], i = 0) => setSrc({ refs, active: i });
   const citeRefs = (r: AskResult): SourceRef[] => r.citations.filter((c) => c.page).map((c) => ({ doc_id: c.doc_id, page: c.page as number, quote: c.quote, label: c.citation }));
   const stages = rec.recording ? [] : msgs.at(-2)?.voice ? STAGES_AUDIO : STAGES_TEXT;
@@ -188,11 +214,18 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
         onNav={onNav}
         live={live}
         extra={
-          <select value={lang} onChange={(e) => setLang(e.target.value)} className="glass rounded-full px-3 py-1.5 text-xs text-white bg-transparent">
-            <option value="">Auto language</option>
-            <option value="en">English</option>
-            <option value="de">Deutsch</option>
-          </select>
+          <>
+            <select value={lang} onChange={(e) => setLang(e.target.value)} className="glass rounded-full px-3 py-1.5 text-xs text-white bg-transparent" title="language of the answer and of speech recognition">
+              <option className="text-zinc-900" value="">🌐 Auto language</option>
+              <option className="text-zinc-900" value="en">English</option>
+              <option className="text-zinc-900" value="de">Deutsch</option>
+              <option className="text-zinc-900" value="fr">Français</option>
+              <option className="text-zinc-900" value="it">Italiano</option>
+            </select>
+            <button onClick={() => setSpeakOn(!speakOn)} className={`glass rounded-full px-3 py-1.5 text-xs ${speakOn ? "text-amber-200" : "text-white/55"}`} title="read answers aloud automatically">
+              {speakOn ? "🔊 read aloud" : "🔇 silent"}
+            </button>
+          </>
         }
       />
 
@@ -255,7 +288,7 @@ export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (
                   <div className="text-white/45 text-sm mt-2">Hold the space bar to talk.</div>
                 </div>
               )}
-              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => m.voiceUrl && play(m.id, m.voiceUrl)} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} />))}
+              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => (m.voiceUrl ? play(m.id, m.voiceUrl) : listen(m))} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} />))}
               <div ref={endRef} className="h-40" />
             </div>
           </div>
@@ -415,11 +448,9 @@ function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk 
           <span className={`text-[11px] px-2 py-0.5 rounded-full ${CONF[r.confidence] || ""}`}>{r.confidence_label || r.confidence}</span>
           {m.ms != null && <span className="text-[11px] text-white/45">{(m.ms / 1000).toFixed(1)} s</span>}
           {m.turn?.transcript?.engine && <span className="text-[11px] text-white/45">voice: {m.turn.transcript.engine}</span>}
-          {m.voiceUrl && (
-            <button onClick={onPlay} className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 flex items-center gap-1.5">
-              {speaking ? <SpeakingEq /> : "▶"} {speaking ? "speaking" : "replay"}
-            </button>
-          )}
+          <button onClick={onPlay} className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 flex items-center gap-1.5" title="read this answer aloud">
+            {speaking ? <SpeakingEq /> : m.voiceUrl ? "▶" : "🔊"} {speaking ? "speaking" : m.voiceUrl ? "replay" : "listen"}
+          </button>
         </div>
         {r.citations.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-3">

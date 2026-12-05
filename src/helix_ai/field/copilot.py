@@ -19,7 +19,8 @@ from . import ocr
 from . import refs as R
 from .memory import MEDIA, Memory
 
-GREETING = {"en": "Hello, how can I help you?", "de": "Hallo, wie kann ich helfen?"}
+GREETING = {"en": "Hello, how can I help you?", "de": "Hallo, wie kann ich helfen?",
+            "fr": "Bonjour, comment puis-je vous aider ?", "it": "Buongiorno, come posso aiutarla?"}
 SUB_NAME = {"de": {"steel": "Stahl", "concrete": "Beton", "timber": "Holz"},
             "en": {"steel": "steel deck", "concrete": "concrete", "timber": "timber"}}
 # zone context only where the zone changes the answer: what to use / does it fit / may I use it here
@@ -132,7 +133,7 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
             transcript = EL.transcribe(audio, audio_name, lang, extra_terms=[x for x in extra if x])
             if not transcript.get("text"):
                 transcript = {**stt_local.transcribe(audio, lang), "elevenlabs_error": transcript.get("error")}
-            elif not lang and transcript.get("language") in ("de", "en") and (transcript.get("language_probability") or 0) >= 0.6:
+            elif not lang and transcript.get("language") in ("de", "en", "fr", "it") and (transcript.get("language_probability") or 0) >= 0.6:
                 lang = transcript["language"]
         else:
             transcript = stt_local.transcribe(audio, lang)
@@ -144,7 +145,7 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
     if not question:
         raise ValueError("no question (text or audio)")
     from ..normalize import detect_lang
-    lang = lang if lang in ("de", "en") else ("de" if detect_lang(question) == "de" else "en")
+    lang = lang if lang in ("de", "en", "fr", "it") else detect_lang(question)
     z = m.zone()
     resolved, references = R.resolve(question, m.confirmed_history(), lang)
     q = resolved
@@ -206,7 +207,8 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
     return out
 
 
-SUFFIX = {"de": "Details auf dem Dashboard.", "en": "Details are on the dashboard."}
+SUFFIX = {"de": "Details auf dem Dashboard.", "en": "Details are on the dashboard.",
+          "fr": "Les détails sont sur le tableau de bord.", "it": "I dettagli sono sulla dashboard."}
 
 
 def spoken_line(answer: str, lang: str, max_chars: int = 230) -> str:

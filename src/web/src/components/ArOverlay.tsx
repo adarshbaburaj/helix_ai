@@ -117,14 +117,14 @@ export function ArOverlay({ labels, scale = 1 }: { labels: ArLabel[]; scale?: nu
 }
 
 /** A photo with the AR layer on top; click to open it full-screen with the same layer. */
-export function ArImage({ src, labels, className = "max-h-72" }: { src: string; labels: ArLabel[]; className?: string }) {
+export function ArImage({ src, labels, className = "max-h-72", scale = 0.8 }: { src: string; labels: ArLabel[]; className?: string; scale?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <div className="flex justify-center bg-black/30">
         <div className="relative inline-block cursor-zoom-in" onClick={() => setOpen(true)} title="Open large">
           <img src={src} className={`block w-auto max-w-full ${className}`} alt="photo" />
-          <ArOverlay labels={labels} scale={0.8} />
+          <ArOverlay labels={labels} scale={scale} />
         </div>
       </div>
       {open && (

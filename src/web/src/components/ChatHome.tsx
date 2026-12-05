@@ -621,15 +621,15 @@ function UserBubble({ m, onRemove }: { m: Msg; onRemove: () => void }) {
         <button
           onClick={onRemove}
           title="Remove this photo from the chat"
-          className="absolute -top-2 right-[19rem] z-10 w-7 h-7 rounded-full bg-black/60 text-white/80 hover:bg-red-500 hover:text-white text-sm opacity-0 group-hover:opacity-100 transition"
+          className="absolute top-2 right-2 z-20 w-7 h-7 rounded-full bg-black/60 text-white/80 hover:bg-red-500 hover:text-white text-sm opacity-0 group-hover:opacity-100 transition"
         >
           ✕
         </button>
       )}
       {m.photo && !m.capture && <img src={m.photo} className="w-32 h-32 object-cover rounded-3xl border border-white/20" alt="" />}
       {m.capture && (
-        <div className="w-80">
-          <PhotoLabel capture={m.capture} />
+        <div className="w-full max-w-[680px]">
+          <PhotoLabel capture={m.capture} big />
         </div>
       )}
       {(m.text || m.voice) && (

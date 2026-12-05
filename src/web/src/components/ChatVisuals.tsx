@@ -264,7 +264,7 @@ export function InstallCard({ code, onOpen, prefer }: { code: string; onOpen: Op
 }
 
 /** Photo with the text boxes OCR read; boxes that match the registry-confirmed product are highlighted. */
-export function PhotoLabel({ capture }: { capture: any }) {
+export function PhotoLabel({ capture, big = false }: { capture: any; big?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   if (!capture?.image_url) return null;
   const lines: any[] = capture.ocr?.lines || [];
@@ -275,7 +275,7 @@ export function PhotoLabel({ capture }: { capture: any }) {
   return (
     <div className="rounded-2xl overflow-hidden glass-soft">
       {capture.ar ? (
-        <ArImage src={capture.image_url} labels={capture.ar} />
+        <ArImage src={capture.image_url} labels={capture.ar} className={big ? "max-h-[30rem]" : "max-h-72"} scale={big ? 1 : 0.8} />
       ) : (
       <div className="relative">
         <img src={capture.image_url} className="w-full max-h-72 object-contain bg-black/30" alt="photo" />

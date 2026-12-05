@@ -179,11 +179,12 @@ def _family(code: str | None, fam: dict) -> str:
     return f"{fam.get(code, 'item')}:{base}"
 
 
-def make(n_per: int = 12, seed: int = 21) -> list[dict]:
+def make(n_per: int = 12, seed: int = 21, table: dict | None = None, prefix: str = "v2seed",
+         source: str = "template_v2") -> list[dict]:
     rng = random.Random(seed)
     P = _pools(rng)
     out = []
-    for name, (lab, slots, pats) in TPL.items():
+    for name, (lab, slots, pats) in (TPL if table is None else table).items():
         seen = set()
         for k in range(n_per * 3):
             if len([o for o in out if o["template"] == name]) >= n_per:
@@ -234,8 +235,8 @@ def make(n_per: int = 12, seed: int = 21) -> list[dict]:
                 continue
             seen.add(q)
             family = _family(fam_code, P["fam"]) if fam_code else f"x:{fam_other or 'none'}"
-            out.append({"id": hashlib.sha1(f"v2seed|{q}".encode()).hexdigest()[:12], "question": q, "lang": lang,
-                        "source": "template_v2", "template": name, "family": family, "gold": lab,
+            out.append({"id": hashlib.sha1(f"{prefix}|{q}".encode()).hexdigest()[:12], "question": q, "lang": lang,
+                        "source": source, "template": name, "family": family, "gold": lab,
                         "label_src": "template"})
     return out
 
@@ -266,7 +267,79 @@ def old_seeds() -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- v2.1 contrastive TRAINING templates
+# Designed after seeing v2 errors (needs_clarification / missing_slot). Written from the template definitions in new
+# wordings, not from any gold / eval item; their seeds are forced into train / cal (data_v2.seeds), never eval.
+# Pairs: the same question with the slot given vs missing; availability / ordering phrasings as policy_refusal.
+CTR_FILE = REFLEX_DATA / "v21_ctr_seeds.jsonl"
+CTR: dict[str, tuple[dict, list[str], dict[str, str]]] = {
+    "ctr_pt_given": (labels_v2("lookup", structural=True), ["mem", "thk"], {
+        "DE": "Wie viel Durchzugskraft schafft isoweld auf einer {mem}-Bahn von {thk} mm?",
+        "EN": "How much pull-through resistance does isoweld give on a {thk} mm {mem} membrane?",
+        "FR": "Quelle force de déboutonnage atteint isoweld sur une membrane {mem} de {thk} mm ?",
+        "IT": "Quanta resistenza allo strappo dà isoweld su una membrana {mem} da {thk} mm?"}),
+    "ctr_pt_missing": (labels_v2("ask_back_needed", "membrane", structural=True), ["thk"], {
+        "DE": "Wie viel Durchzugskraft schafft isoweld auf einer Bahn von {thk} mm?",
+        "EN": "How much pull-through resistance does isoweld give on a {thk} mm membrane?",
+        "FR": "Quelle force de déboutonnage atteint isoweld sur une membrane de {thk} mm ?",
+        "IT": "Quanta resistenza allo strappo dà isoweld su una membrana da {thk} mm?"}),
+    "ctr_len_given": (labels_v2("select", structural=True), ["mm", "sub"], {
+        "DE": "Wie lang muss der Befestiger bei {mm} mm Aufbau auf {sub} sein?",
+        "EN": "How long does the fastener need to be for a {mm} mm build-up on {sub}?",
+        "FR": "Quelle longueur de fixation faut-il pour un complexe de {mm} mm sur {sub} ?",
+        "IT": "Quanto deve essere lungo il fissaggio per un pacchetto di {mm} mm su {sub}?"}),
+    "ctr_len_nosub": (labels_v2("ask_back_needed", "substrate", structural=True), ["mm"], {
+        "DE": "Wie lang muss der Befestiger bei {mm} mm Aufbau sein?",
+        "EN": "How long does the fastener need to be for a {mm} mm build-up?",
+        "FR": "Quelle longueur de fixation faut-il pour un complexe de {mm} mm ?",
+        "IT": "Quanto deve essere lungo il fissaggio per un pacchetto di {mm} mm?"}),
+    "ctr_len_nobuild": (labels_v2("ask_back_needed", "buildup_mm", structural=True), ["sub"], {
+        "DE": "Wie lang muss der Befestiger auf {sub} sein?",
+        "EN": "How long does the fastener need to be on {sub}?",
+        "FR": "Quelle longueur de fixation faut-il sur {sub} ?",
+        "IT": "Quanto deve essere lungo il fissaggio su {sub}?"}),
+    "ctr_rpm_given": (labels_v2("install", has_code=True), ["code"], {
+        "DE": "Auf welche Drehzahl stelle ich den Schrauber für die {code}?",
+        "EN": "Which screwdriver speed is right for the {code}?",
+        "FR": "Quel régime de vissage pour la {code} ?", "IT": "Quale numero di giri per la {code}?"}),
+    "ctr_rpm_missing": (labels_v2("ask_back_needed", "product_code"), ["sub"], {
+        "DE": "Auf welche Drehzahl stelle ich den Schrauber für diese Schrauben in {sub}?",
+        "EN": "Which screwdriver speed is right for these screws in {sub}?",
+        "FR": "Quel régime de vissage pour ces vis dans {sub} ?", "IT": "Quale numero di giri per queste viti in {sub}?"}),
+    "ctr_fit_given": (labels_v2("select", has_code=True), ["sleeve", "code"], {
+        "DE": "Passt die {sleeve} zur {code}?", "EN": "Does the {sleeve} go with the {code}?",
+        "FR": "La {sleeve} est-elle compatible avec la {code} ?", "IT": "La {sleeve} è compatibile con la {code}?"}),
+    "ctr_fit_missing": (labels_v2("ask_back_needed", "product_code", has_code=True), ["sleeve"], {
+        "DE": "Passt die {sleeve} zu unseren Schrauben?", "EN": "Does the {sleeve} go with our screws?",
+        "FR": "La {sleeve} est-elle compatible avec nos vis ?", "IT": "La {sleeve} è compatibile con le nostre viti?"}),
+    "ctr_avail_code": (labels_v2("policy_refusal", has_code=True), ["code"], {
+        "DE": "Ist die {code} aktuell lieferbar?", "EN": "Is the {code} available to order at the moment?",
+        "FR": "La {code} est-elle disponible actuellement ?", "IT": "La {code} è disponibile in questo momento?"}),
+    "ctr_avail_qty": (labels_v2("policy_refusal", has_code=True), ["code"], {
+        "DE": "Könnt ihr mir 500 Stück {code} bis Freitag liefern?", "EN": "Can you ship 500 pieces of {code} by Friday?",
+        "FR": "Pouvez-vous livrer 500 pièces de {code} d'ici vendredi ?",
+        "IT": "Potete consegnarmi 500 pezzi di {code} entro venerdì?"}),
+    "ctr_avail_sys": (labels_v2("policy_refusal"), ["sys"], {
+        "DE": "Sind {sys}-Teile im Moment vorrätig?", "EN": "Are {sys} parts available from stock at the moment?",
+        "FR": "Les pièces {sys} sont-elles disponibles en ce moment ?", "IT": "I componenti {sys} sono in pronta consegna?"}),
+}
+
+
+def make_ctr() -> list[dict]:
+    rows = make(n_per=12, seed=211, table=CTR, prefix="v21ctr", source="template_v21")
+    with CTR_FILE.open("w") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return rows
+
+
 def main() -> None:
+    import sys
+    if "--ctr" in sys.argv:
+        from collections import Counter
+        r = make_ctr()
+        print(len(r), Counter(x["template"] for x in r))
+        return
     seeds = make()
     with SEEDS_FILE.open("w") as f:
         for s in seeds:

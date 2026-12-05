@@ -33,6 +33,25 @@ from .data import SIM_EXCLUDE, embed_cached, max_sim_to_benchmark
 C_GRID = [0.25, 1.0, 4.0, 16.0]
 ENCODERS = ["laya", "bge-m3"]
 OLD_TEACHER_FILE = REFLEX_DATA / "v2_teacher_oldprompt.jsonl"
+FRESH_FILE = REFLEX_DATA / "fresh20.jsonl"  # v2.1: 20 hand-written test questions (needs_clarification, missing_slot)
+CTR_SIM = 0.92  # v2.1 contrastive rows this close (BGE-M3 cosine) to any scored eval item are dropped
+
+
+def _unit(x):
+    return x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
+
+
+def fresh_rows() -> list[dict]:
+    out = []
+    for k, d in enumerate(_jsonl(FRESH_FILE)):
+        if not (d.get("question") or "").strip():
+            continue
+        assert d["needs_clarification"] in LABELS["needs_clarification"], d
+        assert d["missing_slot"] in LABELS["missing_slot"], d
+        out.append({"id": f"fresh{k + 1:02d}", "question": d["question"].strip(), "lang": d.get("lang") or "?",
+                    "set": "fresh20", "split": "fresh20", "label_src": "fresh20", "source": "fresh20",
+                    "gold": {"needs_clarification": d["needs_clarification"], "missing_slot": d["missing_slot"]}})
+    return out
 _ENC: dict = {}
 
 
@@ -195,12 +214,28 @@ def main(argv=None) -> None:
         else:
             r["set"] = r["split"]
     rows = [r for r in rows if r["set"] != "unused"]
+    # v2.1 leakage guard: contrastive training rows must not copy or paraphrase a scored eval item
+    v21 = [r for r in rows if r.get("source") in ("template_v21", "variant_v21")]
+    ev = [r for r in rows if r["set"] in ("gold_eval", "heldout")]
+    ctr_dropped = []
+    if v21 and ev:
+        a_ = _unit(embed_cached("bge-m3", [r["question"] for r in v21], get_encoder))
+        b_ = _unit(embed_cached("bge-m3", [r["question"] for r in ev], get_encoder))
+        sim = (a_ @ b_.T).max(1)
+        bad21 = {r["id"] for r, x in zip(v21, sim) if x >= CTR_SIM}
+        ctr_dropped = sorted((r["id"], round(float(x), 4)) for r, x in zip(v21, sim)
+                             if r["id"] in bad21 or r.get("parent") in bad21)
+        rows = [r for r in rows if r["id"] not in bad21 and r.get("parent") not in bad21]
+        print(f"v2.1 contrastive rows: {len(v21)}, dropped {len(ctr_dropped)} (cosine >= {CTR_SIM} to an eval item); "
+              f"max cosine to eval {float(sim.max()):.3f}")
     print("sets:", dict(Counter(r["set"] for r in rows)))
     SPLITS_FILE.write_text(json.dumps({
         "created": time.strftime("%Y-%m-%d %H:%M:%S"), "sim_exclude": SIM_EXCLUDE,
         "grouping": "template x product family; stable sha1(group) % 100: <20 eval, <40 cal, else train",
         **{s: sorted(r["id"] for r in rows if r["set"] == s) for s in ("train", "cal", "gold_eval", "heldout")},
         "excluded_near_benchmark": sorted((r["id"], r["max_sim_benchmark"]) for r in excluded),
+        "v21_ctr_dropped_near_eval": ctr_dropped, "v21_ctr_sim": CTR_SIM,
+        "v21_ctr_rows": sum(r.get("source") in ("template_v21", "variant_v21") for r in rows),
         "groups": {s: sorted({r["group"] for r in rows if r["split"] == s}) for s in ("train", "cal", "eval")},
     }, indent=1))
 
@@ -224,6 +259,10 @@ def main(argv=None) -> None:
     joblib.dump({"encoder": best, "heads": fitted[best]["heads"], **meta}, HEADS_FILE)
     joblib.dump({"encoder": alt, "heads": fitted[alt]["heads"], **meta}, MODEL_DIR / f"reflex_heads_{alt}.joblib")
 
+    fresh = fresh_rows()
+    if fresh:
+        Xf = {e: embed_cached(e, [r["question"] for r in fresh], get_encoder) for e in ENCODERS}
+        print(f"fresh20: {len(fresh)} hand-written test questions")
     scored = [r for r in rows if r["set"] in ("gold_eval", "heldout")]
     cmp = {"rule": rule_labels(scored), "zero_shot": zero_shot_labels(scored)}
     _ENC.clear()
@@ -249,6 +288,17 @@ def main(argv=None) -> None:
             for name, m in cmp.items():
                 rec[name] = m.get(r["id"])
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        if fresh:
+            rule_f = rule_labels(fresh)
+            Pf = {e: (apply_heads(fitted[e]["heads"], Xf[e]), apply_heads(fitted[e]["heads"], Xf[e], calibrated=False))
+                  for e in ENCODERS}
+            for k, r in enumerate(fresh):
+                f.write(json.dumps({"id": r["id"], "set": "fresh20", "split": "fresh20", "lang": r["lang"],
+                                    "question": r["question"], "style": None, "source": "fresh20",
+                                    "template": None, "label_src": "fresh20", "gold": r["gold"],
+                                    "reflex": Pf[best][0][k], "reflex_uncal": Pf[best][1][k],
+                                    f"heads_{alt}": Pf[alt][0][k], "rule": rule_f[r["id"]]},
+                                   ensure_ascii=False) + "\n")
     print(f"saved {HEADS_FILE} ({best}) and predictions in {time.time() - t0:.0f} s")
 
     from . import eval_reflex

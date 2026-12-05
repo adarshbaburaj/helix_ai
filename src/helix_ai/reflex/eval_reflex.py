@@ -23,6 +23,8 @@ from .common import DECISIONS, HEADS_FILE, LAYA_ID, MODEL_DIR, PRED_FILE, SPLITS
 
 OUT = Path(__file__).resolve().parents[3] / "outputs"
 REPORT, PLOT, METRICS = OUT / "reflex_report.md", OUT / "reflex_calibration.png", OUT / "reflex_metrics.json"
+GATE_MD, METRICS_V2 = OUT / "reflex_gate.md", OUT / "reflex_metrics_v2.json"
+V21_FOCUS = ["needs_clarification", "missing_slot"]
 FULL_FAILS = MODEL_DIR / "reflex_failures_full.md"
 SCORED = DECISIONS + ["route"]
 SYSTEMS = [("teacher_old", "Apertus-70B, old prompt (v1 teacher)"), ("teacher_new", "Apertus-70B-thinking, new prompt"),
@@ -160,6 +162,98 @@ def per_decision_gate(R, RH, U, UH, after) -> dict:
     return out
 
 
+def fresh_scores(items, system):
+    out = {}
+    for d in V21_FOCUS:
+        pairs = [(p["gold"][d], lab(p, system, d)) for p in items if lab(p, system, d) is not None]
+        out[d] = float(np.mean([a == b for a, b in pairs])) if pairs else None
+    return out
+
+
+def v21_gate(R, after, fresh, held_R, U) -> dict:
+    """v2.1 gate (declared before fresh20 was written): needs_clarification acc >= 0.95 on gold AND on fresh20,
+    ECE <= 0.05 (gold + held-out, T fitted on cal), and strictly above the rule router on fresh20."""
+    F, FU = (fresh_scores(fresh, "reflex"), fresh_scores(fresh, "rule")) if fresh else ({}, {})
+    nc = "needs_clarification"
+    g = {"nc_gold_ge_0.95": R[nc]["acc"] >= 0.95,
+         "nc_fresh20_ge_0.95": bool(fresh) and F[nc] >= 0.95,
+         "nc_ece_le_0.05": after[nc]["ece"] <= 0.05,
+         "nc_beats_rule_on_fresh20": bool(fresh) and F[nc] > FU[nc]}
+    fe = None
+    if fresh:
+        conf = np.array([p["reflex"][nc]["prob"] for p in fresh])
+        cor = np.array([p["reflex"][nc]["label"] == p["gold"][nc] for p in fresh], dtype=float)
+        fe = ece(conf, cor)
+    return {"gate": g, "passed": all(g.values()), "pending": not fresh, "fresh": F, "fresh_rule": FU,
+            "fresh_n": len(fresh), "fresh_ece_nc": fe,
+            "gold": {d: R[d]["acc"] for d in V21_FOCUS}, "gold_rule": {d: U[d]["acc"] for d in V21_FOCUS},
+            "heldout": {d: (held_R[d]["acc"] if held_R and held_R.get(d) else None) for d in V21_FOCUS},
+            "ece": {d: after[d]["ece"] for d in V21_FOCUS}}
+
+
+def write_gate_md(v21, S, after, splits, fresh) -> None:
+    v2 = json.loads(METRICS_V2.read_text()) if METRICS_V2.exists() else None
+    L = ["# Reflex gate\n",
+         "Status of the distilled pre-retrieval router. Nothing is wired into the engine unless this file says PASS.\n",
+         "## v2.1: needs_clarification (+ missing_slot) only\n",
+         "**v2.1 designed after seeing v2 errors.** v2.1 adds contrastive TRAINING templates (same question with the "
+         "slot given vs missing; availability / ordering phrasings as policy_refusal), written from the template "
+         "definitions, plus one apertus-v1-5-8b paraphrase each; train / cal only. Because gold and held-out had been "
+         "seen, the deciding test is fresh20: 20 questions written by hand by the project owner after v2, never used "
+         "for training, tuning or encoder choice. Encoder and C chosen on cal, as before.\n",
+         f"- contrastive rows used: {splits.get('v21_ctr_rows')}; dropped as too close to an eval item "
+         f"(BGE-M3 cosine ≥ {splits.get('v21_ctr_sim')}): {len(splits.get('v21_ctr_dropped_near_eval', []))}\n",
+         "### v2 vs v2.1 (side by side)\n",
+         "| metric | v2 | v2.1 (designed after seeing v2 errors) |", "|---|---|---|"]
+    f3 = lambda v: "–" if v is None else f"{v:.3f}"  # noqa: E731
+    for d in V21_FOCUS:
+        L.append(f"| {d} acc, gold eval | {f3(v2['gold']['reflex'][d]['acc']) if v2 else '–'} | {f3(v21['gold'][d])} |")
+        L.append(f"| {d} acc, held-out | {f3(v2['heldout']['reflex'][d]['acc']) if v2 else '–'} | "
+                 f"{f3(v21['heldout'][d])} |")
+        L.append(f"| {d} ECE after T | {f3(v2['ece'][d]['after']) if v2 else '–'} | {f3(v21['ece'][d])} |")
+        L.append(f"| {d} acc, rule router on gold | {f3(v2['gold']['rule'][d]['acc']) if v2 else '–'} | "
+                 f"{f3(v21['gold_rule'][d])} |")
+    L.append(f"| mean acc all decisions, gold / held-out | "
+             + (f"{v2['gold']['reflex']['mean_acc']:.3f} / {v2['heldout']['reflex']['mean_acc']:.3f}" if v2 else "–")
+             + f" | {S['gold']['reflex']['mean_acc']:.3f} / {S['heldout']['reflex']['mean_acc']:.3f} |")
+    L.append(f"| encoder (chosen on cal) | {v2['encoder'] if v2 else '–'} | "
+             f"{json.loads(METRICS.read_text())['encoder'] if METRICS.exists() else '–'} |\n")
+    L.append(f"### fresh20 (n = {v21['fresh_n']}, hand-written, untouched)\n")
+    if v21["pending"]:
+        L.append("Not yet available: `data/reflex/fresh20.jsonl` is missing or empty. **Gate pending.**\n")
+    else:
+        L += ["| decision | Reflex v2.1 | rule router |", "|---|---|---|"]
+        for d in V21_FOCUS:
+            L.append(f"| {d} | {f3(v21['fresh'][d])} | {f3(v21['fresh_rule'][d])} |")
+        L.append(f"\nneeds_clarification ECE on fresh20 (info only, n = {v21['fresh_n']}): {f3(v21['fresh_ece_nc'])}\n")
+    g = v21["gate"]
+    L += ["### Gate (declared before fresh20 was written)\n", "| criterion | value | pass |", "|---|---|---|",
+          f"| needs_clarification acc ≥ 0.95 on gold | {f3(v21['gold']['needs_clarification'])} | "
+          f"{'yes' if g['nc_gold_ge_0.95'] else 'no'} |",
+          f"| needs_clarification acc ≥ 0.95 on fresh20 | {f3(v21['fresh'].get('needs_clarification'))} | "
+          f"{'pending' if v21['pending'] else 'yes' if g['nc_fresh20_ge_0.95'] else 'no'} |",
+          f"| needs_clarification ECE ≤ 0.05 (gold + held-out) | {f3(v21['ece']['needs_clarification'])} | "
+          f"{'yes' if g['nc_ece_le_0.05'] else 'no'} |",
+          f"| beats rule router on fresh20 (needs_clarification acc, strictly) | "
+          f"{f3(v21['fresh'].get('needs_clarification'))} vs {f3(v21['fresh_rule'].get('needs_clarification'))} | "
+          f"{'pending' if v21['pending'] else 'yes' if g['nc_beats_rule_on_fresh20'] else 'no'} |",
+          "",
+          "missing_slot is reported, not gated.\n"]
+    decided_fail = not (g["nc_gold_ge_0.95"] and g["nc_ece_le_0.05"])
+    if decided_fail:
+        verdict = ("FAIL: a criterion that does not depend on fresh20 already fails, so fresh20 cannot change the "
+                   "outcome. Reflex stays an experiment, no wiring")
+    elif v21["pending"]:
+        verdict = "PENDING (waiting for fresh20)"
+    elif v21["passed"]:
+        verdict = "PASS: needs_clarification may be wired behind a flag (default off); everything else stays off"
+    else:
+        verdict = "FAIL: Reflex stays an experiment, no wiring"
+    L.append(f"**Result: {verdict}.**\n")
+    L.append("Full v2 report with all systems and decisions: `reflex_report.md`.")
+    GATE_MD.write_text("\n".join(L) + "\n")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-bench", action="store_true")
@@ -168,6 +262,7 @@ def main(argv=None) -> None:
     preds = [json.loads(l) for l in PRED_FILE.open()]
     gold = [p for p in preds if p["set"] == "gold_eval"]
     held = [p for p in preds if p["set"] == "heldout"]
+    fresh = [p for p in preds if p["set"] == "fresh20"]
     cal = [p for p in preds if p["set"] == "cal"]
     rows = [json.loads(l) for l in (MODEL_DIR / "rows.jsonl").open()]
     splits = json.loads(SPLITS_FILE.read_text())
@@ -195,6 +290,7 @@ def main(argv=None) -> None:
     }
     passed = all(gate.values())
     per = per_decision_gate(R, RH, U, UH, after)
+    v21 = v21_gate(R, after, fresh, RH, U)
 
     L = []
     w = L.append
@@ -334,14 +430,16 @@ def main(argv=None) -> None:
           f"{yn_(x['c1'])} | {yn_(x['c2'])} | {yn_(x['c3'])} | **{'YES' if x['safe'] else 'no'}** |")
     safe = [d for d, x in per.items() if x["safe"]]
     w("\nSafe to wire now: " + (", ".join(f"**{d}**" for d in safe) if safe else "**none**") + ".")
+    w("\nv2.1 (needs_clarification only, fresh20 test): see `reflex_gate.md`.")
     REPORT.write_text("\n".join(L) + "\n")
 
     metrics = {"encoder": encoder, "cal_f1": b.get("cal_f1"),
                "n": {"train": len(tr), "cal": len(cal), "gold_eval": len(gold), "heldout": len(held)},
                "gold": S["gold"], "heldout": S["heldout"],
                "ece": {d: {"before": before[d]["ece"], "after": after[d]["ece"]} for d in DECISIONS},
-               "latency": lat, "size": size, "gate": gate, "per_decision_gate": per, "recommendation": rec}
+               "latency": lat, "size": size, "gate": gate, "per_decision_gate": per, "v21": v21, "recommendation": rec}
     METRICS.write_text(json.dumps(metrics, indent=1, default=float))
+    write_gate_md(v21, S, after, splits, fresh)
     print(json.dumps({"encoder": encoder, "gold_acc": {d: round(R[d]["acc"], 3) for d in SCORED},
                       "structural_recall": R["structural_recall"],
                       "ece_after": {d: round(after[d]["ece"], 3) for d in DECISIONS},
@@ -349,6 +447,7 @@ def main(argv=None) -> None:
                       "mean_acc": {s: {"gold": S["gold"][s]["mean_acc"], "heldout": S["heldout"][s]["mean_acc"]}
                                    for s, _ in systems},
                       "gate": gate, "safe_to_wire": [d for d, x in per.items() if x["safe"]],
+                      "v21": {k: v21[k] for k in ("gate", "passed", "pending", "fresh", "fresh_rule", "gold")},
                       "recommendation": rec}, indent=1, default=float))
 
 

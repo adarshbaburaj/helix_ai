@@ -35,7 +35,7 @@ quoted in the reviewed extra answers are counted too). Held-out test (n = 5, run
 0 must-not-say violations. On dev + synthetic (n = 65, cache off), **62 % of questions are answered without an LLM
 call**; p50 latency **0.02 s**, p95 **19.3 s** (was 13.7 s / 31.4 s before templates; §5). The knowledge auditor
 surfaces 249 places where the source documents disagree (§5.2). For contrast, Apertus-70B *without documents*
-puts an unsupported number or product code into 55 % of dev and 62 % of DBQ answers (§5, ladder L0).
+puts an unsupported number or product code into 60 % of dev and 59 % of DBQ answers; the full pipeline into 10 % / 8 % (§5, ladder).
 
 ## 2. Architecture
 
@@ -185,11 +185,24 @@ price / EAN, missing information), each checked against its source page. *Halluc
 number, 7-digit number or product code that is not in the question and not in its cited evidence (for L0: not
 anywhere in the documents or the registry), or it says a must-not-say fact.
 
-| Level | Set | n | Fully correct | Hallucination | Right outcome | Right doc + page | p50 s |
-|---|---|---|---|---|---|---|---|
-| L0 70B, no documents | dev | 20 | 20 % | 55 % | 35 % | 0 % | 2.7 |
-| L0 70B, no documents | DBQ | 151 | 14 % | 62 % | 48 % | 0 % | 2.2 |
-| L1–L4 | dev, DBQ | | `TODO: L1–L4 rows (run in progress)` | | | | |
+Accuracy only; latency is measured separately (table above), because the ladder ran with LLM cache reads on.
+Cells: fully correct / hallucination / right outcome / right doc + page.
+
+| Level | dev (n = 20) | DBQ (n = 151) |
+|---|---|---|
+| L0 70B, no documents | 20 % / 60 % / 35 % / 0 % | 15 % / 59 % / 46 % / 0 % |
+| L1 BM25 top-5 + simple prompt | 40 % / 35 % / 45 % / 14 % | 62 % / 20 % / 82 % / 19 % |
+| L2 hybrid + reranker | 45 % / 40 % / 65 % / 43 % | 73 % / 29 % / 76 % / 43 % |
+| L3 + registry, router, templates | 70 % / 25 % / 80 % / 100 % | 55 % / 16 % / 86 % / 92 % |
+| **L4 full pipeline (submitted)** | **75 % / 10 % / 85 % / 100 %** | 58 % / **8 %** / **96 %** / 86 % |
+| L5 + Reflex | `TODO` (Reflex not wired in) | |
+
+Each step cuts hallucination: from about 60 % without documents to 8–10 % with the full pipeline. On DBQ, L4 is less
+often "fully correct" than L2. All 42 items where L2 is right and L4 is not were checked by hand
+(`outputs/dbq_l2_vs_l4.md`): 25 are judge errors (correct extra facts docked; the longest variant's Mat.-Nr. read as
+forbidden), 14 come from one false template sentence ("nearest documented length"), 2 are needless refusals and
+1 is a wrong number on the LLM path. Rescoring only the 25 judge errors puts L4 at 74 %, level with L2, with a
+quarter of its hallucination.
 
 **Reflex router (experiment, not wired in).** A small pre-retrieval classifier distilled from Apertus labels:
 frozen BGE-M3 encoder plus one logistic-regression head and one fitted temperature per decision (intent,

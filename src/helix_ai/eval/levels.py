@@ -242,6 +242,33 @@ def unsupported(answer: str, question: str, evidence: str | None) -> list[str]:
 
 # ------------------------------------------------------------------ run
 
+_STAMP: str | None = None
+
+
+def index_stamp() -> str:
+    """Code + index version a row was produced with: git HEAD (+dirty), dense rows, section records present."""
+    global _STAMP
+    if _STAMP is None:
+        import subprocess
+        import numpy as np
+        try:
+            head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                                  cwd=settings.outputs_dir.parent).stdout.strip()
+            dirty = subprocess.run(["git", "status", "--porcelain", "--", "src"], capture_output=True, text=True,
+                                   cwd=settings.outputs_dir.parent).stdout.strip()
+        except OSError:
+            head, dirty = "?", ""
+        try:
+            dense = np.load(settings.index_dir / "dense.npy", mmap_mode="r").shape[0]
+        except (OSError, ValueError):
+            dense = 0
+        try:
+            secs = S.db().execute("SELECT count(*) FROM sections").fetchone()[0]
+        except Exception:  # noqa: BLE001
+            secs = 0
+        _STAMP = f"{head}{'+dirty' if dirty else ''} dense={dense} sections={secs}"
+    return _STAMP
+
 def _done() -> set[tuple]:
     if not ROWS.exists():
         return set()
@@ -273,7 +300,7 @@ def _run_one(level: str, set_name: str, item: dict, use_judge: bool) -> dict:
         res, err = {"answer": "", "outcome": "error", "citations": [], "evidence": "", "cached": False}, repr(e)[:300]
     dt = time.perf_counter() - t0
     bot = {"answer": res["answer"], "text": res["answer"], "citations": res["citations"]}
-    row = {"level": level, "set": set_name, "id": item.get("ID"), "lang": item.get("Language"),
+    row = {"level": level, "set": set_name, "id": item.get("ID"), "lang": item.get("Language"), "stamp": index_stamp(),
            "expected_outcome": J.expected_outcome(item), "bot_outcome": res.get("outcome"), "t_s": round(dt, 3),
            "cached": res.get("cached"), "template": bool(res.get("template")), "error": err,
            "answer": res["answer"],
@@ -312,6 +339,7 @@ def summarise(levels: list[str], sets: list[str]) -> dict:
     have = [L for L in levels if any(r["level"] == L for r in rows)]
     out["levels"] = have
     out["level_names"] = {L: LEVEL_NAMES[L] for L in have}
+    out["stamps"] = {L: sorted({r.get("stamp") or "?" for r in rows if r["level"] == L}) for L in have}
     for s in sets:
         d = {"correct": [], "halluc": [], "behaviour": [], "source": [], "p50_s": [], "p95_s": [], "n": []}
         for L in have:
@@ -342,6 +370,10 @@ def write_reports(summary: dict) -> None:
     for L_ in summary["levels"]:
         L.append(f"- **{L_}** {summary['level_names'][L_]}")
     L.append("- **L5** + Reflex: `TODO` (added once the Reflex is wired)")
+    L += ["", "Code / index version per level (git HEAD, dense rows, catalogue section records):", ""]
+    for L_, st in summary.get("stamps", {}).items():
+        flag = " **(mixed versions: rerun this level)**" if len(st) > 1 else ""
+        L.append(f"- {L_}: {', '.join(st)}{flag}")
     for s, d in summary["sets"].items():
         L += ["", f"## {s}", "", "| level | n | fully correct | hallucination | right outcome | right doc + page | p50 s | p95 s |",
               "|---|---|---|---|---|---|---|---|"]

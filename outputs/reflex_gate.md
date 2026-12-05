@@ -151,3 +151,21 @@ v3 needs_clarification errors on fresh60: 28 (items 2 [yes/substrate → no/none
 | needs_clarification ECE ≤ 0.05 (fresh60) | 0.471 (gold 0.015) | no |
 
 **Result: FAIL: Reflex stays an experiment, no wiring. Failed: nc_fresh60_ge_0.95, nc_ece_fresh60_le_0.05.** Numbers: `reflex_v3_fresh60.json`.
+
+### v3 on fresh60: reproducibility check via `train_v3 --predict` (no change to the model, no re-tuning)
+
+Re-scored with the CLI `uv run python -m helix_ai.reflex.train_v3 --predict` on the same frozen model (reflex_v3.joblib
+sha256 c3cca775…, fb34486) and the same fresh60 file (sha256 abee657c…, labels final: item 41 yes/product_code,
+item 42 yes/buildup_mm). Predictions are deterministic; every number is identical to the first evaluation (d2db0c6).
+
+| gate criterion (4674b08) | v3 | rule router (same 60) | pass |
+|---|---|---|---|
+| needs_clarification acc on fresh60 ≥ 0.95 | 0.533 | 0.517 | **FAIL** |
+| needs_clarification acc on gold ≥ 0.949 | 0.975 | 0.899 | PASS |
+| beats the rule router on fresh60 | 0.533 vs 0.517 | – | PASS |
+| needs_clarification ECE ≤ 0.05 (fresh60) | 0.471 | – (no confidences) | **FAIL** |
+
+missing_slot on fresh60 (reported, not gated): v3 0.533, rule router 0.517. yes-recall: v3 0.07, rule router 0.03;
+yes-precision: v3 0.67, rule router 0.50.
+
+**Result unchanged: v3 FAIL. Reflex stays an experiment, not wired.**

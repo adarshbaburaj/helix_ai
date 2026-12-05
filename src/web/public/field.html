@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HELIX Field Copilot</title>
+<style>
+  :root { --ink:#191919; --muted:#666; --line:#e4e4e7; --accent:#b45309; --ok:#0a7d1e; --bad:#c0262d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fafafa; }
+  header { padding:10px 14px; background:#fff; border-bottom:1px solid var(--line); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  header b { font-size:17px; }
+  .demo { background:#fef3c7; color:#92400e; border:1px solid #f59e0b; border-radius:6px; padding:1px 6px; font-size:12px; font-weight:600; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  main { padding:12px; display:flex; flex-direction:column; gap:12px; max-width:640px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px; }
+  button { font:inherit; border-radius:10px; border:1px solid var(--line); background:#fff; padding:10px 14px; }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #talk { width:100%; padding:22px; font-size:20px; touch-action:none; user-select:none; -webkit-user-select:none; }
+  #talk.rec { background:var(--bad); color:#fff; border-color:var(--bad); }
+  video, #shot { width:100%; border-radius:8px; background:#000; display:block; }
+  #shot { display:none; }
+  .muted { color:var(--muted); font-size:13px; }
+  .pill { border-radius:999px; padding:2px 8px; font-size:12px; border:1px solid var(--line); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); } .pill.bad { color:var(--bad); border-color:var(--bad); }
+  .pill.na { color:var(--muted); }
+  #answer { white-space:pre-wrap; }
+  input[type=text] { font:inherit; padding:10px; border-radius:10px; border:1px solid var(--line); flex:1; min-width:0; }
+  select { font:inherit; padding:8px; border-radius:10px; border:1px solid var(--line); background:#fff; }
+</style>
+</head>
+<body>
+<header>
+  <b>HELIX Field Copilot</b><span class="demo" id="demo">DEMO PROJECT</span>
+  <span class="muted" id="proj">Basel Roof A (fictional)</span>
+  <div class="row" style="margin-left:auto">
+    <select id="zone"></select>
+    <button id="lang" title="Answer language">EN</button>
+  </div>
+</header>
+<main>
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <button class="primary" id="activate">Activate</button>
+      <span class="muted" id="src">phone camera (glasses fallback)</span>
+    </div>
+    <div style="margin-top:10px"><video id="video" playsinline muted></video><img id="shot" alt="captured photo"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="snap">Take photo</button>
+      <label class="muted"><input type="file" id="file" accept="image/*" capture="environment" style="display:none">
+        <span style="text-decoration:underline">or choose a photo</span></label>
+    </div>
+    <div id="identity" class="muted" style="margin-top:8px">No product confirmed yet. Point the camera at the label.</div>
+    <div id="compat" class="row" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card">
+    <button id="talk">Hold to talk</button>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="typed" placeholder="…or type the question">
+      <button id="send">Ask</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="muted" id="heard"></div>
+    <div id="spoken" style="font-weight:600;margin-top:4px"></div>
+    <div id="answer" class="muted" style="margin-top:6px"></div>
+    <div class="muted" id="lat" style="margin-top:8px"></div>
+  </div>
+  <p class="muted">Product identity is confirmed only from the printed label (OCR) matched in the HELIX registry, never from how a part looks. Answers come from the HELIX engine with its sources; the full cited answer is on the dashboard.</p>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const api = (p) => p;  // same origin
+  let lang = localStorage.getItem("helix_field_lang") || "en";
+  let stream = null, rec = null, chunks = [], captureId = null, greetAudio = {}, activationT = null;
+  const L = { en: { talk: "Hold to talk", rec: "Listening… release to ask", none: "No product confirmed yet. Point the camera at the label." },
+              de: { talk: "Gedrückt halten zum Sprechen", rec: "Ich höre zu… loslassen zum Fragen", none: "Noch kein Produkt bestätigt. Kamera auf das Etikett richten." } };
+
+  function setLang(l) { lang = l; localStorage.setItem("helix_field_lang", l); $("lang").textContent = l.toUpperCase();
+    $("talk").textContent = L[l].talk; document.documentElement.lang = l; }
+  setLang(lang);
+  $("lang").onclick = () => setLang(lang === "en" ? "de" : "en");
+
+  async function preloadGreetings() {  // cached locally: activation plays from memory, no network on the critical path
+    for (const l of ["en", "de"]) {
+      try { const g = await (await fetch(api(`/api/field/greeting?lang=${l}`))).json();
+        if (g.voice_url) { const b = await (await fetch(g.voice_url)).blob(); greetAudio[l] = URL.createObjectURL(b); }
+      } catch (e) { console.warn("greeting", e); }
+    }
+  }
+  async function loadProject() {
+    const p = await (await fetch(api("/api/field/project"))).json();
+    $("proj").textContent = `${p.project.name} (fictional)`;
+    $("zone").innerHTML = p.project.zones.map(z => `<option value="${z.id}" ${z.id === p.project.active_zone ? "selected" : ""}>${z.name}: ${z.label}</option>`).join("");
+  }
+  $("zone").onchange = async () => { await fetch(api("/api/field/zone"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ zone: $("zone").value }) }); };
+
+  function postLatency(metric, ms, turn_id) {
+    fetch(api("/api/field/latency"), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ metric, ms: Math.round(ms), turn_id }) }).catch(() => {});
+  }
+  function play(url, onPlaying) { const a = new Audio(url); a.addEventListener("playing", onPlaying, { once: true }); return a.play().catch(e => console.warn(e)); }
+
+  $("activate").onclick = async () => {
+    activationT = performance.now();
+    if (greetAudio[lang]) play(greetAudio[lang], () => { const ms = performance.now() - activationT; postLatency("capture_to_greeting", ms); $("lat").textContent = `greeting after ${Math.round(ms)} ms`; });
+    if (!stream && navigator.mediaDevices && window.isSecureContext) {
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 } }, audio: false });
+        $("video").srcObject = stream; await $("video").play(); } catch (e) { $("src").textContent = "camera blocked: use 'choose a photo'"; }
+    } else if (!window.isSecureContext) { $("src").textContent = "no HTTPS: use 'choose a photo' (camera app)"; }
+  };
+
+  async function sendPhoto(blob) {
+    $("shot").src = URL.createObjectURL(blob); $("shot").style.display = "block"; $("video").style.display = "none";
+    const fd = new FormData(); fd.append("image", blob, "photo.jpg"); fd.append("source", "phone");
+    $("identity").textContent = "Reading the label…";
+    const c = await (await fetch(api("/api/field/capture"), { method: "POST", body: fd })).json();
+    captureId = c.capture_id;
+    if (c.confirmed && c.confirmed.length) {
+      $("identity").innerHTML = "Confirmed from label: " + c.confirmed.map(x => `<b>${x.item}</b> (${x.mat_no})`).join(", ");
+    } else if (c.misread && c.misread.length) {
+      $("identity").textContent = "Label number not in the registry; the answer will ask to confirm.";
+    } else if (c.codes_unconfirmed && c.codes_unconfirmed.length) {
+      $("identity").textContent = `Product family read (${c.codes_unconfirmed.join(", ")}), exact item not confirmed: length/number missing.`;
+    } else { $("identity").textContent = "No label read. Identity not confirmed (appearance is never used)."; }
+    $("compat").innerHTML = (c.compatibility || []).map(x => {
+      const cls = x.status === "documented" ? "ok" : x.status === "not documented" ? "bad" : "na";
+      return `<span class="pill ${cls}">${x.item} on ${x.substrate}: ${x.status}</span><span class="pill na">${x.membrane}: not assessed</span>`; }).join("");
+  }
+  $("snap").onclick = () => {
+    const v = $("video"); if (!stream) { $("file").click(); return; }
+    const cv = document.createElement("canvas"); cv.width = v.videoWidth; cv.height = v.videoHeight;
+    cv.getContext("2d").drawImage(v, 0, 0); cv.toBlob(b => sendPhoto(b), "image/jpeg", 0.9);
+  };
+  $("file").onchange = (e) => { const f = e.target.files[0]; if (f) sendPhoto(f); };
+
+  async function ask(fd, tEnd) {
+    fd.append("lang", lang); fd.append("source", "phone"); if (captureId) fd.append("capture_id", captureId);
+    $("spoken").textContent = "…"; $("answer").textContent = "";
+    const r = await (await fetch(api("/api/field/turn"), { method: "POST", body: fd })).json();
+    const tAns = performance.now() - tEnd;
+    postLatency("speech_end_to_answer", tAns, r.turn_id);
+    $("heard").textContent = r.transcript ? `“${r.transcript.text}”` : `“${r.question}”`;
+    $("spoken").textContent = (r.result && r.result.voice) || "";
+    $("answer").textContent = (r.result && r.result.text) || (r.detail || "");
+    $("lat").textContent = `answer after ${Math.round(tAns)} ms`;
+    const v = await (await fetch(api(`/api/field/voice/${r.turn_id}`))).json();
+    if (v.voice_url) play(v.voice_url, () => { const ms = performance.now() - tEnd; postLatency("speech_end_to_audio", ms, r.turn_id);
+      $("lat").textContent = `answer after ${Math.round(tAns)} ms · voice after ${Math.round(ms)} ms`; });
+  }
+
+  async function startRec(e) {
+    e.preventDefault(); if (rec) return;
+    if (!navigator.mediaDevices || !window.isSecureContext) { $("heard").textContent = "Microphone needs HTTPS: type the question instead."; return; }
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "audio/mp4";
+    rec = new MediaRecorder(s, { mimeType: mime }); chunks = [];
+    rec.ondataavailable = (ev) => chunks.push(ev.data);
+    rec.onstop = () => { const tEnd = performance.now(); s.getTracks().forEach(t => t.stop());
+      const blob = new Blob(chunks, { type: mime }); rec = null;
+      const fd = new FormData(); fd.append("audio", blob, mime === "audio/webm" ? "q.webm" : "q.m4a"); ask(fd, tEnd); };
+    rec.start(); $("talk").classList.add("rec"); $("talk").textContent = L[lang].rec;
+  }
+  function stopRec(e) { e.preventDefault(); if (rec && rec.state === "recording") rec.stop(); $("talk").classList.remove("rec"); $("talk").textContent = L[lang].talk; }
+  $("talk").addEventListener("pointerdown", startRec); $("talk").addEventListener("pointerup", stopRec); $("talk").addEventListener("pointerleave", stopRec);
+  $("send").onclick = () => { const q = $("typed").value.trim(); if (!q) return; const fd = new FormData(); fd.append("text", q); ask(fd, performance.now()); };
+  $("typed").addEventListener("keydown", (e) => { if (e.key === "Enter") $("send").click(); });
+
+  loadProject(); preloadGreetings();
+})();
+</script>
+</body>
+</html>

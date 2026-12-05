@@ -82,7 +82,8 @@ def capture(image: bytes | None, source: str = "phone", label_text: str | None =
     # identity: registry match of the READ text only (perceive with label_text skips any appearance-based guess)
     pv = PV.perceive(None, "", label_text=rd.get("text") or None) if rd.get("text") else \
         {"exact": [], "codes": [], "misread": [], "decision": "unknown", "label": rd, "label_unread": True}
-    confirmed = [{"item": e["item"], "code": e["code"], "mat_no": e["mat_no"], "via": e["via"]} for e in pv.get("exact", [])]
+    confirmed = list({e["item"]: {"item": e["item"], "code": e["code"], "mat_no": e["mat_no"], "via": e["via"]}
+                      for e in pv.get("exact", [])}.values())  # code and number on one label confirm one item
     z = m.zone(zone)
     cid = m.add_capture(img_name, rd.get("text", ""), pv.get("decision", "unknown"), confirmed, pv.get("codes", []), source,
                         zone=z["id"])
@@ -112,9 +113,12 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
     timings: dict = {}
     transcript = None
     if audio:
-        from ..voice import stt
+        from . import stt_local
         t = time.perf_counter()
-        transcript = stt.transcribe(audio, audio_name, lang)
+        transcript = stt_local.transcribe(audio, lang)
+        if not transcript.get("text"):  # local Whisper unavailable → the engine's speech path (Apertus audio input)
+            from ..voice import stt
+            transcript = {**stt.transcribe(audio, audio_name, lang), "local_error": transcript.get("error")}
         timings["t_stt_s"] = round(time.perf_counter() - t, 3)
         question = (question + " " + transcript.get("text", "")).strip()
     if not question:
@@ -138,6 +142,7 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
     timings["t_engine_s"] = round(time.perf_counter() - t, 3)
     timings["t_speech_end_to_answer_server_s"] = round(time.perf_counter() - T0, 3)
     confirmed = (cap or {}).get("confirmed") or []
+    res["voice"] = spoken_line(res.get("answer") or "", lang)
     tid = m.add_turn(zone=z["id"], lang=lang, capture_id=capture_id or (cap or {}).get("capture_id"), question=question,
                      resolved_question=q, references_json=references, answer=res.get("answer"), voice=res.get("voice"),
                      outcome=res.get("outcome"), confidence=res.get("confidence"),
@@ -149,6 +154,25 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
     if speak:
         _speak_async(tid, res.get("voice") or res.get("answer", ""), lang, T0)
     return out
+
+
+SUFFIX = {"de": "Details auf dem Dashboard.", "en": "Details are on the dashboard."}
+
+
+def spoken_line(answer: str, lang: str, max_chars: int = 230) -> str:
+    """Short line for the glasses: the answer's first sentence(s) without parentheses (citations, Mat.-Nr. details);
+    abbreviation-aware split ('Mat.-Nr.' is not a sentence end). Numbers stay as written; the TTS speaks them."""
+    from ..engine.verify import sentences
+    out = []
+    for snt in sentences(re.sub(r"\s*\([^)]*\)", "", answer or "")):
+        snt = re.sub(r"\s+([,.;:])", r"\1", snt).strip()
+        if out and len(" ".join(out + [snt])) > max_chars:
+            break
+        out.append(snt)
+        if len(out) == 2:
+            break
+    line = " ".join(out) or (answer or "")[:max_chars]
+    return f"{line} {SUFFIX.get(lang, SUFFIX['en'])}".strip()
 
 
 # ------------------------------------------------------------------ voice (off the critical path)

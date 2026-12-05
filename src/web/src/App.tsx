@@ -3,8 +3,9 @@ import { ask, askMultimodal, AskResult, getJSON, setOffline } from "./api";
 import SourceViewer, { SourceRef } from "./components/SourceViewer";
 import VizPanel from "./components/Viz";
 import { AnswerCard, Auditor, Copilot, EvalTab, EvidenceRecord, Session, Trace } from "./components/Panels";
+import FieldCopilot from "./components/Field";
 
-const TABS = ["Ask", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
+const TABS = ["Ask", "Field copilot", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
 type Tab = (typeof TABS)[number];
 
 const EXAMPLES = [
@@ -112,6 +113,7 @@ export default function App() {
       };
       ws.onmessage = (m) => {
         const msg = JSON.parse(m.data);
+        window.dispatchEvent(new CustomEvent("helix-ws", { detail: msg }));
         if (msg.type === "answer" && msg.source !== "dashboard") {
           setFeed((f) => [{ ts: msg.ts, source: msg.source, result: msg.result }, ...f].slice(0, 50));
           show(msg.result);
@@ -240,6 +242,7 @@ export default function App() {
             )}
           </div>
         )}
+        {tab === "Field copilot" && <FieldCopilot onOpen={(s) => (openSource(s), setTab("Ask"))} />}
         {tab === "Selection copilot" && <Copilot onOpen={(s) => (openSource(s), setTab("Ask"))} />}
         {tab === "Knowledge auditor" && <Auditor />}
         {tab === "Evaluation" && <EvalTab />}

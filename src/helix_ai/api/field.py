@@ -47,6 +47,8 @@ async def _startup() -> None:
     for lang in ("en", "de"):  # synthesise and cache both greetings once, off any request path
         loop.run_in_executor(None, FC.greeting, lang)
     loop.run_in_executor(None, FC.ocr.available)  # load the OCR models
+    from ..field import stt_local
+    loop.run_in_executor(None, stt_local.warm)  # load Whisper small
 
 
 def _clean_capture(c: dict | None) -> dict | None:

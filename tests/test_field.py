@@ -79,3 +79,21 @@ def test_unresolved_reference_keeps_uncertainty(mem):
     t = FC.turn("Does this screw fit on concrete?", "en", speak=False)
     assert t["references"][0]["resolved"] is None
     assert t["result"]["outcome"] in ("clarify", "no_answer")
+
+
+def test_spoken_line_keeps_abbreviations_and_drops_parentheses():
+    a = ("Für 250 mm Aufbau auf Beton: Befestiger TIA-T25-6,3×90 (Mat.-Nr. 1748379, VPE 250 Stk.) mit Tülle RP50n "
+         "(RP50×210n, Mat.-Nr. 1814916) oder RP75n, Tüllenlänge 210 mm; deckt 220–255 mm ab. Alternative: TIA-T25-6,3×120.")
+    line = FC.spoken_line(a, "de")
+    assert line.startswith("Für 250 mm Aufbau auf Beton: Befestiger TIA-T25-6,3×90 mit Tülle RP50n oder RP75n")
+    assert "Mat.-Nr." not in line and line.endswith("Details auf dem Dashboard.")
+
+
+def test_local_whisper_transcribes_a_recording(tmp_path):
+    import subprocess
+    from helix_ai.field import stt_local
+    aiff, wav = tmp_path / "q.aiff", tmp_path / "q.wav"
+    subprocess.run(["say", "-v", "Samantha", "-o", str(aiff), "What is the material number of this screw?"], check=True)
+    subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", str(aiff), str(wav)], check=True)
+    r = stt_local.transcribe(wav.read_bytes(), "en")
+    assert r["text"].lower().startswith("what is the material number of this screw")

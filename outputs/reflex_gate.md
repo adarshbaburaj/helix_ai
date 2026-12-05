@@ -41,3 +41,16 @@ missing_slot is reported, not gated.
 **Result: FAIL: a criterion that does not depend on fresh20 already fails, so fresh20 cannot change the outcome. Reflex stays an experiment, no wiring.**
 
 Full v2 report with all systems and decisions: `reflex_report.md`.
+
+## v3: gate (declared before any v3 code)
+
+Gate fixed by the project owner at 02:47 (Sat 5 Dec), before the fresh60 test set existed (owner's statement; this commit was made at 03:04, before any v3 code was written, and its hash is the proof of order relative to v3 code and fresh60 results).
+
+| criterion | bar |
+|---|---|
+| needs_clarification acc on fresh60 | ≥ 0.95 |
+| needs_clarification acc on gold | not below v2 (0.949) |
+| beats the rule router on fresh60 (needs_clarification acc) | yes |
+| needs_clarification ECE | ≤ 0.05 |
+
+missing_slot is reported, not gated. policy_refusal and risk_structural are untouched by v3.

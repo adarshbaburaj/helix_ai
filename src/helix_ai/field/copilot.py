@@ -95,9 +95,16 @@ def capture(image: bytes | None, source: str = "phone", label_text: str | None =
 
 # ------------------------------------------------------------------ turn
 
+# the user names a surface of their own ("on a glass roof", "auf einem Glasdach"): never replace it with the zone's
+# (seen 07:40: "Can I use this on a glass roof?" got zone B's concrete selection)
+OWN_SURFACE = re.compile(
+    r"\b(?:on|onto)\s+(?:a|an|the|my|our|this)?\s*(?!(?:a|an|the|my|our|this)\b)[\w-]+\s+(?:roof|deck|substrate|surface)\b|"
+    r"\bauf\s+(?:einem|einer|einen|dem|der|das|ein|eine)?\s*[\wäöü-]+(?:dach|untergrund|unterkonstruktion|fläche)\b", re.I)
+
+
 def zone_context(question: str, zone: dict, lang: str) -> str | None:
     ent = T.resolve(question)
-    if ent.get("substrate") or ent.get("mm_values") or not NEEDS_CONTEXT.search(question):
+    if ent.get("substrate") or ent.get("mm_values") or not NEEDS_CONTEXT.search(question) or OWN_SURFACE.search(question):
         return None
     sub = SUB_NAME.get(lang, SUB_NAME["en"]).get(zone["substrate"], zone["substrate"])
     mm = int(zone["buildup_mm"])

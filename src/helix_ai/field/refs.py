@@ -21,6 +21,14 @@ CURRENT = [
     re.compile(rf"\b(?:diese[nrsm]?|dieses)\s+{PART_DE}\b", re.I),
     re.compile(rf"\b(?:die|der|das|den|dem)\s+{PART_DE}\s+(?:hier|da|auf dem Foto)\b", re.I),
 ]
+# bare pronouns ("Can I use it on concrete?", "Kann ich das auf Beton verwenden?"): only as the object of a verb or
+# right before a preposition, so "das Teil" / "this screw" keep the rules above and "it is raining" is untouched
+_VERBS_EN = ["use", "install", "fit", "put", "mount", "fix", "set", "is", "does", "will", "can"]
+PRONOUN = [re.compile(rf"(?<=\b{v} )(?:it|this|that)\b(?!\s+{PART_EN}\b)", re.I) for v in _VERBS_EN] + [
+    # not "Was ist das für eine Schraube?" ("what kind of"): the label on the photo answers that as a lookup
+    re.compile(r"\b(?:es|das|diese[ns]?)\b(?=\s+(?:auf|in|für|bei|mit|im|am)\b)(?!\s+für\s+ein)", re.I),
+    re.compile(r"(?<=\bist )(?:das|es)\b(?=\s*\?)", re.I),
+]
 ARTICLE = {"en": "the {x}", "de": "die {x}"}
 
 
@@ -46,4 +54,6 @@ def resolve(question: str, history: list[dict], lang: str) -> tuple[str, list[di
 
     q = sub(PREVIOUS, previous, "previous", question)  # first: 'the previous screw' must not be read as 'this screw'
     q = sub(CURRENT, current, "current", q)
+    if current is not None and not refs:  # a bare pronoun only when nothing more specific matched
+        q = sub(PRONOUN, current, "current", q)
     return q, refs

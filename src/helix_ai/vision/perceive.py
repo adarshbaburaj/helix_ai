@@ -125,7 +125,8 @@ def augment_question(question: str, pv: dict) -> str:
     """Append what was READ on the label (never what was guessed from appearance)."""
     q = question or ""
     if pv.get("exact"):
-        q += " (Label on photo: " + ", ".join(f"{e['item']} {e['mat_no']}" for e in pv["exact"]) + ")"
+        # "BS-6,1×300, Mat.-Nr. 2156413": "×300 2156413" without the label was read as one length (3002156413 mm)
+        q += " (Label on photo: " + "; ".join(f"{e['item']}, Mat.-Nr. {e['mat_no']}" for e in pv["exact"]) + ")"
     elif pv.get("codes"):
         q += " (Label on photo: " + ", ".join(pv["codes"]) + ")"
     elif not q:

@@ -30,10 +30,17 @@ LENGTHS_ASKED = R(r"(längen|lengths|longueurs|lunghezze|welche[nr]? länge|whic
                   r"wie lang|how long|ausführungen|versions)")
 
 
+DOC_ASKED = R(r"(sprache|language|langue|lingu[ae]|declaration of performance|leistungserklärung|déclaration des performances|"
+              r"dichiarazione di prestazione|\bdop\b|\beta\b|\bepd\b|zertifikat|certificat|datenblatt|product sheet|fiche produit|"
+              r"scheda prodotto|dokument|document|garantie|warranty|garanzia|farb|colou?r|couleur|colore|lackiert|painted)")
+
+
 def is_commercial(question: str) -> bool:
     if STOCK.search(question):
         return True
-    return bool(AVAIL.search(question)) and not LENGTHS_ASKED.search(question)
+    # "In which languages is the Declaration of Performance available?" asks about a document, not about stock
+    # (practice FS-010 was refused as a delivery question)
+    return bool(AVAIL.search(question)) and not LENGTHS_ASKED.search(question) and not DOC_ASKED.search(question)
 
 
 SUPPLY_OBJ = R(r"(insulation\s*boards?|dämmplatt\w*|dämmstoff\w*|wärmedämmung|isolant\w*|pannell\w*\s*isolant\w*|"

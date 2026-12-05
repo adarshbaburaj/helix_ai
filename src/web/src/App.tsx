@@ -6,8 +6,9 @@ import { AnswerCard, Auditor, Copilot, EvalTab, EvidenceRecord, Session, Trace }
 import FieldCopilot from "./components/Field";
 import ChatHome from "./components/ChatHome";
 import { TopBar } from "./components/Shell";
+import LiveView from "./components/LiveView";
 
-const TABS = ["Chat", "Ask", "Field copilot", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
+const TABS = ["Chat", "Ask", "Field copilot", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session", "Live view"] as const;
 type Tab = (typeof TABS)[number];
 
 const EXAMPLES = [
@@ -20,7 +21,7 @@ const EXAMPLES = [
 ];
 
 export default function App() {
-  const HASH: Record<string, Tab> = { "#field": "Field copilot", "#ask": "Ask", "#evaluation": "Evaluation", "#auditor": "Knowledge auditor", "#glasses": "Glasses session" };
+  const HASH: Record<string, Tab> = { "#field": "Field copilot", "#ask": "Ask", "#evaluation": "Evaluation", "#auditor": "Knowledge auditor", "#glasses": "Glasses session", "#live": "Live view" };
   const [tab, setTabRaw] = useState<Tab>(() => HASH[location.hash] ?? "Chat");
   const setTab = (t: Tab) => {
     setTabRaw(t);
@@ -136,7 +137,7 @@ export default function App() {
   }, []);
 
   // Chat (default): full-screen glass view; the classic tabs stay one click away in its top pill
-  const NAV: Record<string, Tab> = { Chat: "Chat", Field: "Field copilot", Ask: "Ask", Evaluation: "Evaluation", Auditor: "Knowledge auditor", Glasses: "Glasses session" };
+  const NAV: Record<string, Tab> = { Chat: "Chat", Field: "Field copilot", Ask: "Ask", Evaluation: "Evaluation", Auditor: "Knowledge auditor", Glasses: "Glasses session", Live: "Live view" };
   // the chat stays mounted (hidden on other tabs) so its conversation survives switching tabs
   const chat = (
     <div style={{ display: tab === "Chat" ? "block" : "none" }}>
@@ -257,6 +258,7 @@ export default function App() {
         {tab === "Selection copilot" && <Copilot onOpen={(s) => (openSource(s), setTab("Ask"))} />}
         {tab === "Knowledge auditor" && <Auditor />}
         {tab === "Evaluation" && <EvalTab />}
+        {tab === "Live view" && <LiveView />}
         {tab === "Glasses session" && <Session feed={feed} onSelect={(r) => (show(r), setTab("Ask"))} />}
       </main>
       <footer className="px-5 py-2 text-[11px] text-zinc-500">

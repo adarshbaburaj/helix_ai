@@ -25,3 +25,7 @@
 @keyframes beam { 0% { top: 8% } 100% { top: 88% } }
 .paper { animation: paper-in 1.6s cubic-bezier(.4,.1,.3,1) infinite; transform-style: preserve-3d; }
 .beam { animation: beam 0.8s ease-in-out infinite alternate; }
+
+/* live label view: boxes pulse softly so they read as "tracking" */
+@keyframes live-pulse { 0%,100% { opacity: 1 } 50% { opacity: .65 } }
+.live-box { animation: live-pulse 1.4s ease-in-out infinite; }

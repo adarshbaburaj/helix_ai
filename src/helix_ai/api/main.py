@@ -379,6 +379,34 @@ def glasses_frame_jpg():
     return Response(_FRAME["jpeg"], media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+# Live label view: boxes + registry card for each SFS label in the frame (field/live.py). Laptop camera frames are
+# posted; glasses frames are scanned from the latest one the phone sent. Nothing is stored.
+@app.post("/api/live/scan")
+async def live_scan(image: UploadFile = File(...)) -> dict:
+    from ..field import live
+    data = await image.read()
+    if not data or len(data) > 4_000_000:
+        raise HTTPException(400, "empty or oversized frame")
+    return await asyncio.to_thread(live.scan, data)
+
+
+@app.get("/api/live/glasses")
+async def live_glasses() -> dict:
+    from ..field import live
+    if not _FRAME["jpeg"]:
+        return {"labels": [], "frame_n": None, "waiting": True}
+    return await asyncio.to_thread(live.scan_glasses, dict(_FRAME))
+
+
+@app.get("/api/live/glasses.jpg")
+def live_glasses_jpg():
+    from ..field import live
+    j = live.glasses_jpeg()
+    if not j:
+        raise HTTPException(404, "no glasses frame scanned yet")
+    return Response(j, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 # Commands from the dashboard to the glasses app (photo / listen / send). The app polls; the newest command wins.
 _CMD: dict = {"n": 0, "kind": None, "ts": 0.0}
 

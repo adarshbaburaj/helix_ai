@@ -145,7 +145,7 @@ def chat(
     if OFFLINE and not is_local(base_url):  # offline: no remote calls, not even cached answers (matches an outage);
         raise LLMUnavailable("offline mode: remote LLM calls are disabled")  # an on-device endpoint keeps working
     if use_cache and READ_CACHE and path.exists():
-        d = json.loads(path.read_text())
+        d = json.loads(path.read_text(encoding="utf-8"))
         return ChatResult(text=d["text"], model=model, latency_s=0.0, cached=True, usage=d.get("usage", {}),
                           logprobs=d.get("logprobs"), finish_reason=d.get("finish_reason"), raw=d.get("raw", {}))
 
@@ -188,7 +188,7 @@ def chat(
                 if use_cache and WRITE_CACHE:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(json.dumps({"text": res.text, "usage": res.usage, "logprobs": res.logprobs,
-                                                "finish_reason": res.finish_reason, "raw": d}, ensure_ascii=False))
+                                                "finish_reason": res.finish_reason, "raw": d}, ensure_ascii=False), encoding="utf-8")
                 return res
             body = r.text[:2000]
             if r.status_code in (429, 500, 502, 503, 504):

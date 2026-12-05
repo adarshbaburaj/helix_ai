@@ -12,7 +12,7 @@ from . import facts as F
 from .router import BUILDUP, COMBINE_Q, COMPARE, DESIGN, INSTALL, LENGTH_Q, MATNO_Q, PREDRILL, PULLT, SAME_MAT
 
 TEMPLATE_INTENTS = {"policy:price", "policy:ean", "policy:design", "policy:commercial", "out_of_scope", "false_premise",
-                    "lookup_matno", "lookup", "not_intended", "by_substrate", "pullthrough", "select", "clarify"}
+                    "lookup_matno", "lookup", "not_intended", "by_substrate", "pullthrough", "select", "clarify", "compare"}
 
 PU_Q = re.compile(r"(verpackung|vpe|\bve\b|packing|packaging|\bpu\b|stück|pieces|conditionnement|confezion|quantit)", re.I)
 # a second, different ask in the same question → the template would answer only half of it
@@ -129,6 +129,14 @@ def certain(ro, question: str) -> bool:
     if i == "clarify":  # the router knows exactly what is missing: ask for it in the user's language (no LLM)
         return ro.rule in ("no_product_identity", "buildup_missing") and bool(ro.missing) and \
             all(m in CLARIFY_NEED["en"] for m in ro.missing)
+    if i == "compare":
+        # "difference between isofast, isotak and isoweld": the overview matrix states each system's type and build.
+        # The 70B answered no_answer on exactly these facts and the repair loop took 50-60 s (practice FS-004, FS-X02, FS-X03).
+        # WHY_Q is not used here: it contains "difference"/"unterschied", the very words of a comparison
+        if INSTALL.search(question) or BUILDUP.search(question) or PULLT.search(question) or \
+                re.search(r"(warum|weshalb|wieso|\bwhy\b|empfehl|recommend|sollte|should|alternativ|besser|better)", question, re.I):
+            return False
+        return ro.lang in ("en", "de") and len(e["systems"]) >= 2 and not e["codes"] and not e["items"]
     if i == "select":  # build-up selection: the registry's combination table answers it completely
         return not (INSTALL.search(question) or COMPARE.search(question) or PULLT.search(question) or
                     PREDRILL.search(question) or WHY_Q.search(question))
@@ -547,6 +555,47 @@ def _clarify(ro, fb, lang, question):
     return s, [f["id"] for f in fb.items], "clarify"
 
 
+SYS_TYPE = {"de": {"Seam fastening system": "Saumbefestigungssystem", "Field fastening system": "Feldbefestigungssystem"}}
+SUBSYS = {"de": {"Full metallic system": "vollmetallisch", "Sleeve system": "mit Tülle"},
+          "en": {"Full metallic system": "full metallic", "Sleeve system": "with sleeves"}}
+COMP = {"de": {"Stress plate": "Befestiger + Lastverteilteller", "Sleeve": "nur Tülle", "Sleeve + stress plate": "Tülle + Lastverteilteller"},
+        "en": {"Stress plate": "fastener + stress plate", "Sleeve": "sleeve only", "Sleeve + stress plate": "sleeve + stress plate"}}
+
+
+def _compare(ro, fb, lang):
+    """System comparison straight from the System and Product Overview matrix (system type, subsystem, component types)."""
+    systems = ro.ent["systems"]
+    mx = T.q("SELECT DISTINCT system, system_type, subsystem, component_type, component FROM system_matrix")
+    s, types = [], {}
+    for name in systems:
+        rows = [r for r in mx if r["system"] == name]
+        if not rows:
+            return None  # one side is not in the matrix: let the model answer from the retrieved pages
+        st = rows[0]["system_type"]
+        types.setdefault(st, []).append(name)
+        parts = []
+        for sub in dict.fromkeys(r["subsystem"] for r in rows):
+            if sub not in SUBSYS[lang]:
+                return None
+            cts = list(dict.fromkeys(r["component_type"] for r in rows if r["subsystem"] == sub))
+            if any(c not in COMP[lang] for c in cts):
+                return None
+            ex = list(dict.fromkeys(r["component"] for r in rows if r["subsystem"] == sub))[:3]
+            parts.append(f"{SUBSYS[lang][sub]} ({' / '.join(COMP[lang][c] for c in cts)}; {'z. B.' if lang == 'de' else 'e.g.'} {', '.join(ex)})")
+        stl = SYS_TYPE.get(lang, {}).get(st, st.lower())
+        if lang == "de":
+            s.append(f"{name}® ist ein {stl}, {' oder '.join(parts)}.")
+        else:
+            s.append(f"{name}® is a {stl}, {' or '.join(parts)}.")
+    if len(types) > 1:
+        seam, field = types.get("Seam fastening system", []), types.get("Field fastening system", [])
+        if seam and field:
+            s.append({"de": f"Der Unterschied in der Befestigungsart: {_join(seam, lang)} {'befestigt' if len(seam) == 1 else 'befestigen'} im Saum der Bahn, {_join(field, lang)} in der Fläche.",
+                      "en": f"The difference in how the membrane is fixed: {_join(seam, lang)} {'fastens' if len(seam) == 1 else 'fasten'} in the seam, {_join(field, lang)} in the field."}[lang])
+    ids = [f["id"] for f in fb.items if f.get("kind") == "registry"]
+    return s, ids, "answer"
+
+
 def render(ro, fb, question: str) -> dict | None:
     """Template answer in the ask()/LLM answer format, or None (→ LLM path)."""
     if not certain(ro, question):
@@ -571,6 +620,8 @@ def render(ro, fb, question: str) -> dict | None:
         out = _select(ro, fb, lang)
     elif i == "clarify":
         out = _clarify(ro, fb, lang, question)
+    elif i == "compare":
+        out = _compare(ro, fb, lang)
     else:
         out = None
     if not out:

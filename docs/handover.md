@@ -31,6 +31,10 @@ Check before anything else: `uv run python -m helix_ai.preflight` (15 readiness 
   70B alone vs standard RAG (LlamaIndex defaults); helix best on all quality metrics on dev and DBQ.
 - **Report:** `technical_report.md` + `TeamName_Report.pdf` (6 pages, limit 6).
 - **Comparison guide for another system:** `docs/benchmark_comparison.md`.
+- **Speed fixes (07:15):** clarify ask-backs and range / membrane-named lookups now use templates (1a31b7f, a27ed02):
+  DBQ LLM calls 26 → 11, L4 DBQ total 401 → 258 s (`outputs/benchmark_speed_fix.md`). A concise-answer prompt was
+  tested and **rejected** (`outputs/concise_ab.md`). Dev on the committed engine: 17/20, 18/20 outcome, 0 must-not.
+  The final benchmark table (e86d636) predates these fixes. Field demo build plan: `docs/FIELD_FASTEST_PATH.md`.
 
 ## 3. Still to do (in order)
 

@@ -163,6 +163,19 @@ def clip(zone: str):
     return FileResponse(p, media_type="video/mp4")
 
 
+@router.get("/suggest")
+def suggest(q: str = "") -> list[dict]:
+    """Predictive typing: team-memory questions (answered instantly) and sample questions matching the draft."""
+    from ..field import answer_memory as AM
+    return AM.suggest(q)
+
+
+@router.get("/docs")
+def docs() -> list[dict]:
+    from ..field import answer_memory as AM
+    return AM.doc_titles()
+
+
 @router.get("/samples")
 def samples() -> list[dict]:
     """Sample questions for the chat: demo list + SFS practice set, read from the files at runtime."""

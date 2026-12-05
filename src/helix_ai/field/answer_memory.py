@@ -392,3 +392,58 @@ if __name__ == "__main__":
         for r in warm(("demo", "SFS practice set", "DBQ") if a.dbq else ("demo", "SFS practice set")):
             print(f"{r.get('t_s', 0):6.2f}s  {r['status']:28s} {r['q'][:80]}")
         print(summary())
+
+
+# ---- predictive typing: suggestions while the person types
+
+def _words(s: str) -> set[str]:
+    import re as _re
+    return {w for w in _re.findall(r"[\wäöüÄÖÜß,×-]+", s.lower()) if len(w) > 2}
+
+
+def suggest(q: str, k: int = 5) -> list[dict]:
+    """Team-memory questions close in meaning (instant answers) + sample questions sharing words with the draft."""
+    q = (q or "").strip()
+    if len(q) < 4:
+        return []
+    out: list[dict] = []
+    if len(q) >= 8:
+        with _lock:
+            rows = _db().execute("SELECT id, question, lang, result, uses FROM qa WHERE stamp=? AND wrong=0 AND vec IS NOT NULL "
+                                 "AND unclear<=helpful", (stamp(),)).fetchall()
+            vecs = {r["id"]: _db().execute("SELECT vec FROM qa WHERE id=?", (r["id"],)).fetchone()["vec"] for r in rows}
+        if rows:
+            v = _vec(q)
+            scored = sorted(((float(np.dot(v, np.frombuffer(vecs[r["id"]], dtype=np.float32))), r) for r in rows),
+                            key=lambda x: -x[0])
+            for sim, r in scored[:3]:
+                if sim >= 0.72:
+                    out.append({"q": r["question"], "kind": "memory", "similarity": round(sim, 3), "lang": r["lang"],
+                                "preview": (json.loads(r["result"]).get("answer") or "")[:110], "uses": r["uses"]})
+    have = {x["q"] for x in out}
+    qw = _words(q)
+    cands = []
+    for x in samples():
+        if x["q"] in have:
+            continue
+        sw = _words(x["q"])
+        overlap = len(qw & sw)
+        if overlap or x["q"].lower().startswith(q.lower()):
+            cands.append((overlap + (3 if x["q"].lower().startswith(q.lower()) else 0), x))
+    for _, x in sorted(cands, key=lambda c: -c[0])[: max(0, k - len(out))]:
+        out.append({"q": x["q"], "kind": "sample", "source": x["source"], "lang": x.get("lang")})
+    return out[:k]
+
+
+def doc_titles(n: int = 60) -> list[dict]:
+    """Real document titles from the registry (for the 'reading the documents' animation)."""
+    import sqlite3 as _sq
+    try:
+        c = _sq.connect(settings.data_dir / "registry.sqlite")
+        rows = c.execute("SELECT doc_title, doc_type, n_pages FROM doc WHERE doc_title IS NOT NULL "
+                         "ORDER BY CASE WHEN doc_type='product_sheet' THEN 0 WHEN doc_type LIKE 'catalog%' THEN 1 "
+                         "WHEN doc_title LIKE '%Declaration%' THEN 2 ELSE 3 END, RANDOM() LIMIT ?", (n,)).fetchall()
+        total = c.execute("SELECT COUNT(*) FROM doc").fetchone()[0]
+    except Exception:  # noqa: BLE001
+        return []
+    return [{"title": t, "type": ty, "pages": p, "total": total} for t, ty, p in rows]

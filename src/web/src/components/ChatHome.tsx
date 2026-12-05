@@ -5,6 +5,7 @@ import VizPanel from "./Viz";
 import { BuildupExplorer, InstallCard, PhotoLabel } from "./ChatVisuals";
 import { SpeakingEq, useRecorder, VoiceOrb, Waveform } from "./Voice";
 import { TopBar, userName } from "./Shell";
+import { DocumentTravel } from "./Thinking";
 
 type Msg = {
   id: number;
@@ -21,8 +22,9 @@ type Msg = {
   ms?: number;
 };
 
-const STAGES_AUDIO = ["Transcribing", "Reading the label", "Checking the documents", "Verifying numbers"];
-const STAGES_TEXT = ["Checking the documents", "Verifying numbers"];
+// approximate stages in the real order (registry < 0.03 s, retrieval ~2-4 s, then Apertus writes; checks take 0.02 s)
+const STAGES_AUDIO = ["Transcribing", "Checking the registry", "Searching the documents", "Apertus is writing the answer"];
+const STAGES_TEXT = ["Checking the registry", "Searching the documents", "Apertus is writing the answer"];
 // sample questions come from docs/examples/demo_questions.json + the SFS practice set (GET /api/field/samples)
 
 const pathBadge = (r?: AskResult) => {
@@ -80,6 +82,21 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
   const [stage, setStage] = useState(0);
   const [pendingImg, setPendingImg] = useState<File | null>(null);
   const [samples, setSamples] = useState<{ q: string; source: string; lang?: string }[]>([]);
+  const [sugg, setSugg] = useState<any[]>([]);
+  const [sel, setSel] = useState(-1);
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (q.trim().length < 4) return setSugg([]);
+      getJSON(`/api/field/suggest?q=${encodeURIComponent(q)}`)
+        .then((r) => {
+          setSugg(r);
+          setSel(-1);
+        })
+        .catch(() => setSugg([]));
+    }, 220);
+    return () => clearTimeout(t);
+  }, [q]);
   const [moreSamples, setMoreSamples] = useState(false);
   const [clips, setClips] = useState<Record<string, string>>({});
   const [frame, setFrame] = useState<{ ts: number; n: number } | null>(null);
@@ -152,7 +169,7 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
   useEffect(() => {
     if (!busy) return;
     setStage(0);
-    const t = setInterval(() => setStage((s) => s + 1), 1400);
+    const t = setInterval(() => setStage((s) => s + 1), 2000);
     return () => clearInterval(t);
   }, [busy]);
   // space bar = push to talk (when not typing)
@@ -298,7 +315,7 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
               <option className="text-zinc-900" value="en">English</option>
               <option className="text-zinc-900" value="de">Schweizerdeutsch / Deutsch</option>
             </select>
-            <button onClick={() => setSpeakOn(!speakOn)} className={`glass rounded-full px-3 py-1.5 text-xs ${speakOn ? "text-amber-200" : "text-white/55"}`} title="read answers aloud automatically">
+            <button onClick={() => setSpeakOn(!speakOn)} className={`glass rounded-full px-3 py-1.5 text-xs whitespace-nowrap ${speakOn ? "text-amber-200" : "text-white/55"}`} title="read answers aloud automatically">
               {speakOn ? "🔊 auto-read on" : "🔇 auto-read off"}
             </button>
           </>
@@ -411,6 +428,30 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
           {/* composer */}
           <div className="absolute bottom-0 inset-x-0 pb-2">
             <div className="max-w-3xl mx-auto">
+              {focus && sugg.length > 0 && !rec.recording && (
+                <div className="glass rounded-3xl p-2 mb-2 fade-up">
+                  {sugg.map((x, k) => (
+                    <button
+                      key={x.q}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setSugg([]);
+                        send({ text: x.q });
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-2xl flex items-start gap-3 ${k === sel ? "bg-white/15" : "hover:bg-white/10"}`}
+                    >
+                      <span className={`mt-0.5 text-[10px] px-2 py-0.5 rounded-full shrink-0 ${x.kind === "memory" ? "bg-emerald-400/20 text-emerald-200" : "bg-white/10 text-white/60"}`}>
+                        {x.kind === "memory" ? "⚡ instant" : x.source === "demo" ? "demo" : "sample"}
+                      </span>
+                      <span className="flex-1">
+                        <span className="text-sm">{x.q}</span>
+                        {x.preview && <span className="block text-[11px] text-white/45 truncate">{x.preview}</span>}
+                      </span>
+                    </button>
+                  ))}
+                  <div className="text-[10px] text-white/35 px-3 pt-1">↑↓ choose · Enter ask · Tab edit · ⚡ = answered before, verified, no LLM call</div>
+                </div>
+              )}
               {pendingImg && (
                 <div className="mb-2 flex items-center gap-2">
                   <img src={URL.createObjectURL(pendingImg)} className="h-14 w-14 object-cover rounded-xl border border-white/20" alt="" />
@@ -438,7 +479,26 @@ export default function ChatHome({ nav, onNav, live, active = true }: { nav: str
                     </button>
                   </div>
                 ) : (
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Message Helix" className="flex-1 bg-transparent outline-none text-lg placeholder:text-white/45 py-2" />
+                  <input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    onFocus={() => setFocus(true)}
+                    onBlur={() => setTimeout(() => setFocus(false), 150)}
+                    onKeyDown={(e) => {
+                      if (!sugg.length) return;
+                      if (e.key === "ArrowDown") (e.preventDefault(), setSel((x) => Math.min(sugg.length - 1, x + 1)));
+                      else if (e.key === "ArrowUp") (e.preventDefault(), setSel((x) => Math.max(-1, x - 1)));
+                      else if (e.key === "Tab" && sel >= 0) (e.preventDefault(), setQ(sugg[sel].q));
+                      else if (e.key === "Enter" && sel >= 0) {
+                        e.preventDefault();
+                        const t = sugg[sel].q;
+                        setSugg([]);
+                        send({ text: t });
+                      } else if (e.key === "Escape") setSugg([]);
+                    }}
+                    placeholder="Message Helix"
+                    className="flex-1 bg-transparent outline-none text-lg placeholder:text-white/45 py-2"
+                  />
                 )}
                 <input
                   ref={fileRef}
@@ -574,7 +634,10 @@ function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk,
           <span className="absolute inline-flex w-full h-full rounded-full bg-amber-300 opacity-70 animate-ping" />
           <span className="relative inline-flex w-3 h-3 rounded-full bg-amber-300" />
         </span>
-        <span className="text-white/80">{stage ?? "Thinking"}…</span>
+        <div className="flex-1">
+          <span className="text-white/80">{stage ?? "Thinking"}…</span>
+          <DocumentTravel stage={stage} />
+        </div>
       </div>
     );
   const b = pathBadge(r);

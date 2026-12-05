@@ -33,17 +33,17 @@ export function TopBar({ nav, current, onNav, live, extra }: { nav: string[]; cu
         </div>
         <div className="flex items-center gap-2">
           {extra}
-          <button onClick={() => setGraph(true)} className="glass rounded-full px-3 py-1.5 text-xs text-white/85 hover:text-white" title="how the team memory answers repeat questions faster">
+          <button onClick={() => setGraph(true)} className="glass rounded-full px-3 py-1.5 text-xs whitespace-nowrap text-white/85 hover:text-white" title="how the team memory answers repeat questions faster">
             ◎ memory graph
           </button>
           <button
             onClick={async () => setOff((await setOffline(!off)).offline)}
-            className={`glass rounded-full px-3 py-1.5 text-xs ${off ? "text-red-300" : "text-emerald-300"}`}
+            className={`glass rounded-full px-3 py-1.5 text-xs whitespace-nowrap ${off ? "text-red-300" : "text-emerald-300"}`}
             title="Offline: no LLM calls; templates, registry lookups and the team memory keep working"
           >
             {off ? "○ offline" : "● online"}
           </button>
-          <span className={`glass rounded-full px-3 py-1.5 text-xs ${live ? "text-emerald-300" : "text-white/50"}`}>{live ? "● live" : "○ not live"}</span>
+          <span className={`glass rounded-full px-3 py-1.5 text-xs whitespace-nowrap ${live ? "text-emerald-300" : "text-white/50"}`}>{live ? "● live" : "○ not live"}</span>
           <input
             value={user}
             onChange={(e) => {

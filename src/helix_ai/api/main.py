@@ -300,6 +300,16 @@ def select(substrate: str, buildup_mm: float, sleeve: str | None = None) -> dict
     return {"result": res, "viz_data": R.viz_data({"type": "selection"}, {"selection": res["data"]}, None)}
 
 
+@app.get("/api/registry/install/{code}")
+def install(code: str) -> dict:
+    """Installation parameters of a product (rpm per substrate, tool, battery, no impact tool, pre-drilling), each row
+    with its src_doc + src_page, for the interactive install card. Values only from the registry."""
+    rows = T.q("SELECT code, substrate, param, value, unit, src_doc, src_page FROM install_param WHERE code=?", code)
+    prod = T.lookup_code(code).get("data") or {}
+    return {"code": code, "params": rows, "substrates": prod.get("substrates") or [],
+            "length_range_mm": prod.get("length_range_mm"), "product": prod.get("product")}
+
+
 @app.get("/api/auditor")
 def auditor() -> dict:
     """Knowledge auditor: source disagreements with provenance, labelled for review, never auto-resolved."""

@@ -121,8 +121,18 @@ def turn(question: str = "", lang: str | None = None, audio: bytes | None = None
     transcript = None
     if audio:
         from . import stt_local
+        from ..voice import stt_elevenlabs as EL
         t = time.perf_counter()
-        transcript = stt_local.transcribe(audio, lang)
+        transcript = None
+        if EL.enabled():  # ElevenLabs Scribe first (codes from the registry as keyterms); local Whisper on any failure
+            extra = [p.get("item") or p.get("code") for p in m.confirmed_history()[:3]]
+            transcript = EL.transcribe(audio, audio_name, lang, extra_terms=[x for x in extra if x])
+            if not transcript.get("text"):
+                transcript = {**stt_local.transcribe(audio, lang), "elevenlabs_error": transcript.get("error")}
+            elif not lang and transcript.get("language") in ("de", "en") and (transcript.get("language_probability") or 0) >= 0.6:
+                lang = transcript["language"]
+        else:
+            transcript = stt_local.transcribe(audio, lang)
         if not transcript.get("text"):  # local Whisper unavailable → the engine's speech path (Apertus audio input)
             from ..voice import stt
             transcript = {**stt.transcribe(audio, audio_name, lang), "local_error": transcript.get("error")}

@@ -42,6 +42,10 @@ def read(data: bytes, max_side: int = 1600) -> dict:
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": repr(e)[:200], "text": "", "lines": [], "latency_s": round(time.perf_counter() - t0, 3)}
     boxes = sorted(res or [], key=lambda r: (min(p[1] for p in r[0]), min(p[0] for p in r[0])))
-    lines = [{"text": r[1], "score": round(float(r[2]), 3)} for r in boxes if float(r[2]) >= 0.5]
+    W, H = img.size  # box in 0..1 of the (EXIF-rotated) photo, for the label highlight in the UI
+    lines = [{"text": r[1], "score": round(float(r[2]), 3),
+              "box": [round(min(p[0] for p in r[0]) / W, 4), round(min(p[1] for p in r[0]) / H, 4),
+                      round(max(p[0] for p in r[0]) / W, 4), round(max(p[1] for p in r[0]) / H, 4)]}
+             for r in boxes if float(r[2]) >= 0.5]
     return {"ok": True, "text": "\n".join(x["text"] for x in lines), "lines": lines, "engine": "rapidocr-onnxruntime",
             "latency_s": round(time.perf_counter() - t0, 3)}

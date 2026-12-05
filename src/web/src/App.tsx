@@ -4,8 +4,9 @@ import SourceViewer, { SourceRef } from "./components/SourceViewer";
 import VizPanel from "./components/Viz";
 import { AnswerCard, Auditor, Copilot, EvalTab, EvidenceRecord, Session, Trace } from "./components/Panels";
 import FieldCopilot from "./components/Field";
+import ChatHome from "./components/ChatHome";
 
-const TABS = ["Ask", "Field copilot", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
+const TABS = ["Chat", "Ask", "Field copilot", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
 type Tab = (typeof TABS)[number];
 
 const EXAMPLES = [
@@ -18,7 +19,7 @@ const EXAMPLES = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>(() => (location.hash === "#field" ? "Field copilot" : "Ask"));
+  const [tab, setTab] = useState<Tab>(() => (location.hash === "#field" ? "Field copilot" : location.hash === "#ask" ? "Ask" : "Chat"));
   const [q, setQ] = useState("");
   const [lang, setLang] = useState("");
   const [busy, setBusy] = useState(false);
@@ -126,6 +127,10 @@ export default function App() {
       ws?.close();
     };
   }, []);
+
+  // Chat (default): full-screen glass view; the classic tabs stay one click away in its top pill
+  const NAV: Record<string, Tab> = { Chat: "Chat", Field: "Field copilot", Ask: "Ask", Evaluation: "Evaluation", Auditor: "Knowledge auditor", Glasses: "Glasses session" };
+  if (tab === "Chat") return <ChatHome nav={Object.keys(NAV)} onNav={(t) => setTab(NAV[t])} live={live} />;
 
   return (
     <div className="min-h-screen flex flex-col">

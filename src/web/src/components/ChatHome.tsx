@@ -1,0 +1,462 @@
+import { useEffect, useRef, useState } from "react";
+import { AskResult, getJSON } from "../api";
+import SourceViewer, { SourceRef } from "./SourceViewer";
+import VizPanel from "./Viz";
+import { BuildupExplorer, InstallCard, PhotoLabel } from "./ChatVisuals";
+import { SpeakingEq, useRecorder, VoiceOrb, Waveform } from "./Voice";
+
+type Msg = {
+  id: number;
+  role: "user" | "assistant";
+  text?: string;
+  photo?: string;
+  voice?: boolean;
+  capture?: any;
+  res?: AskResult;
+  turn?: any;
+  stage?: string;
+  error?: string;
+  voiceUrl?: string | null;
+  ms?: number;
+};
+
+const STAGES_AUDIO = ["Transcribing", "Reading the label", "Checking the documents", "Verifying numbers"];
+const STAGES_TEXT = ["Checking the documents", "Verifying numbers"];
+const EXAMPLES = [
+  "What screwdriver speed do I use in timber?",
+  "Which TIA and sleeve do I need here?",
+  "Can I use the BS-6,1×300 on concrete?",
+  "Welche Tülle passt zu unserer Schraube?",
+  "Which lengths does the RP75n come in?",
+  "How much does a box cost?",
+];
+
+const pathBadge = (r?: AskResult) => {
+  if (!r) return null;
+  const m = r.route?.model || "";
+  if (r.verify?.deferred) return { t: "deferred", c: "bg-red-400/20 text-red-200" };
+  if (m === "template") return { t: "registry template", c: "bg-emerald-400/20 text-emerald-200" };
+  if (m.includes("70b")) return { t: "Apertus 70B", c: "bg-violet-400/20 text-violet-200" };
+  if (m.includes("8b")) return { t: "Apertus 8B", c: "bg-sky-400/20 text-sky-200" };
+  return { t: m || "engine", c: "bg-white/10 text-white/70" };
+};
+const CONF: Record<string, string> = { high: "bg-emerald-400/20 text-emerald-200", medium: "bg-amber-400/20 text-amber-200", low: "bg-red-400/20 text-red-200" };
+
+let _id = 1;
+
+export default function ChatHome({ nav, onNav, live }: { nav: string[]; onNav: (t: string) => void; live: boolean }) {
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [q, setQ] = useState("");
+  const [lang, setLang] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [project, setProject] = useState<any>(null);
+  const [lastCap, setLastCap] = useState<any>(null);
+  const [src, setSrc] = useState<{ refs: SourceRef[]; active: number } | null>(null);
+  const [speaking, setSpeaking] = useState<number | null>(null);
+  const [stage, setStage] = useState(0);
+  const [pendingImg, setPendingImg] = useState<File | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const rec = useRecorder((blob) => send({ audio: blob }));
+
+  const loadProject = () => getJSON("/api/field/project").then(setProject).catch(() => {});
+  useEffect(() => {
+    loadProject();
+    const h = (e: any) => {
+      const m = e.detail;
+      if (m?.type === "field_capture" || m?.type === "field") loadProject();
+    };
+    window.addEventListener("helix-ws", h);
+    return () => window.removeEventListener("helix-ws", h);
+  }, []);
+  // deep link: /?q=... asks on load (bookmarkable demo questions)
+  useEffect(() => {
+    const qq = new URLSearchParams(location.search).get("q");
+    if (qq) send({ text: qq });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [msgs, busy]);
+  useEffect(() => {
+    if (!busy) return;
+    setStage(0);
+    const t = setInterval(() => setStage((s) => s + 1), 1400);
+    return () => clearInterval(t);
+  }, [busy]);
+  // space bar = push to talk (when not typing)
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !e.repeat && (e.target as HTMLElement)?.tagName !== "INPUT" && !rec.recording && !busy) {
+        e.preventDefault();
+        rec.start();
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space" && rec.recording) {
+        e.preventDefault();
+        rec.stop();
+      }
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [rec.recording, busy]);
+
+  const zone = project?.project?.zones?.find((z: any) => z.id === project?.project?.active_zone);
+  const setZone = async (id: string) => {
+    await fetch("/api/field/zone", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ zone: id }) });
+    loadProject();
+  };
+
+  const play = (id: number, url: string) => {
+    audioRef.current?.pause();
+    const a = new Audio(url);
+    audioRef.current = a;
+    setSpeaking(id);
+    a.onended = () => setSpeaking(null);
+    a.play().catch(() => setSpeaking(null));
+  };
+
+  const send = async ({ text, audio }: { text?: string; audio?: Blob }) => {
+    const img = pendingImg;
+    const question = (text ?? q).trim();
+    if (!question && !audio && !img) return;
+    const uid = _id++;
+    const aid = _id++;
+    setMsgs((m) => [
+      ...m,
+      { id: uid, role: "user", text: question || (audio ? "" : "What is this product?"), voice: !!audio, photo: img ? URL.createObjectURL(img) : undefined },
+      { id: aid, role: "assistant" },
+    ]);
+    setQ("");
+    setPendingImg(null);
+    setBusy(true);
+    const t0 = performance.now();
+    try {
+      const fd = new FormData();
+      if (question) fd.append("text", question);
+      else if (!audio) fd.append("text", lang === "de" ? "Was ist das für ein Produkt?" : "What is this product?");
+      if (audio) fd.append("audio", audio, audio.type.includes("mp4") ? "question.m4a" : "question.webm");
+      if (img) fd.append("image", img);
+      if (lang) fd.append("lang", lang);
+      fd.append("source", "dashboard");
+      const r = await fetch("/api/field/turn", { method: "POST", body: fd });
+      if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+      const j = await r.json();
+      const ms = performance.now() - t0;
+      if (j.capture) setLastCap(j.capture);
+      setMsgs((m) =>
+        m.map((x) =>
+          x.id === uid ? { ...x, text: j.question || x.text, capture: j.capture } : x.id === aid ? { ...x, res: j.result, turn: j, ms } : x,
+        ),
+      );
+      loadProject();
+      fetch(`/api/field/voice/${j.turn_id}`)
+        .then((v) => (v.ok ? v.json() : null))
+        .then((v) => {
+          if (v?.voice_url) {
+            setMsgs((m) => m.map((x) => (x.id === aid ? { ...x, voiceUrl: v.voice_url } : x)));
+            play(aid, v.voice_url);
+          }
+        })
+        .catch(() => {});
+    } catch (e: any) {
+      setMsgs((m) => m.map((x) => (x.id === aid ? { ...x, error: String(e?.message || e) } : x)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openSrc = (refs: SourceRef[], i = 0) => setSrc({ refs, active: i });
+  const citeRefs = (r: AskResult): SourceRef[] => r.citations.filter((c) => c.page).map((c) => ({ doc_id: c.doc_id, page: c.page as number, quote: c.quote, label: c.citation }));
+  const stages = rec.recording ? [] : msgs.at(-2)?.voice ? STAGES_AUDIO : STAGES_TEXT;
+
+  return (
+    <div className="chat-bg h-screen w-full overflow-hidden text-white flex flex-col">
+      {/* top bar */}
+      <div className="flex items-center justify-between px-6 pt-5 pb-3">
+        <div className="flex items-center gap-3">
+          <button onClick={() => setMsgs([])} className="w-12 h-12 rounded-full bg-white text-zinc-900 flex items-center justify-center shadow-lg" title="new conversation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
+            </svg>
+          </button>
+          <div className="font-semibold tracking-tight text-lg">
+            helix<span className="text-amber-300">.</span>
+          </div>
+        </div>
+        <div className="glass rounded-full p-1 flex gap-1">
+          {nav.map((t) => (
+            <button key={t} onClick={() => onNav(t)} className={`px-4 py-1.5 rounded-full text-sm ${t === "Chat" ? "bg-white text-zinc-900 font-semibold" : "text-white/75 hover:bg-white/10"}`}>
+              {t}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`glass rounded-full px-3 py-1.5 text-xs ${live ? "text-emerald-300" : "text-white/50"}`}>● {live ? "live" : "offline view"}</span>
+          <select value={lang} onChange={(e) => setLang(e.target.value)} className="glass rounded-full px-3 py-1.5 text-xs text-white bg-transparent">
+            <option value="">Auto language</option>
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="flex-1 grid grid-cols-[360px_1fr] gap-6 px-6 pb-6 min-h-0">
+        {/* left: context cards */}
+        <div className="flex flex-col gap-4 overflow-y-auto thin-scroll pr-1">
+          <div className="glass rounded-[28px] p-5">
+            <div className="flex items-center gap-2 text-sm text-white/90 mb-1">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6" />
+              </svg>
+              {project?.project?.name ?? "Project"}
+            </div>
+            <div className="text-[11px] text-white/50 mb-3">{project?.project?.demo ? "Fictional demo roof, not a real building" : ""}</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(project?.project?.zones || []).map((z: any) => (
+                <button key={z.id} onClick={() => setZone(z.id)} className={`text-left rounded-2xl p-3 border transition ${z.id === zone?.id ? "bg-white/15 border-white/30" : "bg-white/5 border-white/10 hover:bg-white/10"}`}>
+                  <div className="text-xs text-white/60">{z.name}</div>
+                  <div className="text-lg font-semibold">{z.buildup_mm} mm</div>
+                  <div className="text-[11px] text-white/60">
+                    {z.substrate} · {z.membrane}
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="text-[11px] text-white/45 mt-3">"which / fits / here" questions use the active zone; the answer says so.</div>
+          </div>
+
+          {lastCap?.image_url && (
+            <div className="glass rounded-[28px] p-3">
+              <div className="text-xs text-white/60 px-2 pb-2">Last photo</div>
+              <PhotoLabel capture={lastCap} />
+            </div>
+          )}
+
+          <div className="glass rounded-[28px] p-3">
+            <BuildupExplorer substrate={zone?.substrate === "steel" ? "steel" : zone?.substrate || "concrete"} buildup={zone?.buildup_mm || 200} onOpen={(s) => openSrc([s])} />
+          </div>
+
+          <div className="glass rounded-[28px] p-4">
+            <div className="text-xs text-white/60 mb-2">Try</div>
+            <div className="flex flex-col gap-1.5">
+              {EXAMPLES.map((e) => (
+                <button key={e} onClick={() => send({ text: e })} disabled={busy} className="text-left text-sm px-3 py-2 rounded-xl bg-white/5 hover:bg-white/12 border border-white/10 disabled:opacity-40">
+                  {e}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* right: conversation */}
+        <div className="relative flex flex-col min-h-0">
+          <div className="flex-1 overflow-y-auto thin-scroll px-2">
+            <div className="max-w-3xl mx-auto flex flex-col gap-5 py-4">
+              {msgs.length === 0 && (
+                <div className="text-center mt-24 fade-up">
+                  <div className="text-3xl font-semibold mb-2">What are you working on?</div>
+                  <div className="text-white/65">Ask by voice or text, or add a photo of a label. Every number is checked against the SFS documents.</div>
+                  <div className="text-white/45 text-sm mt-2">Hold the space bar to talk.</div>
+                </div>
+              )}
+              {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} /> : <AssistantBubble key={m.id} m={m} speaking={speaking === m.id} stage={stages[Math.min(stage, stages.length - 1)]} onPlay={() => m.voiceUrl && play(m.id, m.voiceUrl)} onSources={(i) => m.res && openSrc(citeRefs(m.res), i)} onOpen={(s) => openSrc([s])} onAsk={(t) => send({ text: t })} />))}
+              <div ref={endRef} className="h-40" />
+            </div>
+          </div>
+
+          {/* floating voice orb while recording */}
+          {rec.recording && (
+            <div className="absolute inset-x-0 bottom-36 flex justify-center fade-up">
+              <VoiceOrb analyser={rec.analyser} label="Listening… release or tap to send" />
+            </div>
+          )}
+
+          {/* composer */}
+          <div className="absolute bottom-0 inset-x-0 pb-2">
+            <div className="max-w-3xl mx-auto">
+              {pendingImg && (
+                <div className="mb-2 flex items-center gap-2">
+                  <img src={URL.createObjectURL(pendingImg)} className="h-14 w-14 object-cover rounded-xl border border-white/20" alt="" />
+                  <span className="text-xs text-white/70">photo attached · ask a question or just send</span>
+                  <button className="text-xs text-white/50 hover:text-white" onClick={() => setPendingImg(null)}>
+                    remove
+                  </button>
+                </div>
+              )}
+              <form
+                className={`glass rounded-full flex items-center gap-2 pl-6 pr-2 py-2 transition-all ${rec.recording ? "ring-2 ring-amber-300/60 shadow-[0_0_40px_rgba(251,191,36,.35)]" : ""}`}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  send({});
+                }}
+              >
+                {rec.recording ? (
+                  <div className="flex-1 flex items-center gap-3">
+                    <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" />
+                    <div className="flex-1">
+                      <Waveform analyser={rec.analyser} />
+                    </div>
+                    <button type="button" onClick={rec.cancel} className="text-xs text-white/60 hover:text-white px-2">
+                      cancel
+                    </button>
+                  </div>
+                ) : (
+                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Message Helix" className="flex-1 bg-transparent outline-none text-lg placeholder:text-white/45 py-2" />
+                )}
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setPendingImg(f);
+                    e.target.value = "";
+                  }}
+                />
+                {!rec.recording && (
+                  <button type="button" onClick={() => fileRef.current?.click()} className="w-11 h-11 rounded-full hover:bg-white/10 flex items-center justify-center" title="add a photo of a label">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </button>
+                )}
+                {q.trim() && !rec.recording ? (
+                  <button disabled={busy} className="w-11 h-11 rounded-full bg-white text-zinc-900 flex items-center justify-center disabled:opacity-40" title="send">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+                      <path d="M5 12h14M13 6l6 6-6 6" />
+                    </svg>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => (rec.recording ? rec.stop() : rec.start())}
+                    className={`relative w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-40 ${rec.recording ? "bg-amber-300 text-zinc-900" : "hover:bg-white/10"}`}
+                    title={rec.recording ? "send" : "talk (or hold space)"}
+                  >
+                    {rec.recording && <span className="absolute inset-0 rounded-full ripple bg-amber-300/50" />}
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="9" y="3" width="6" height="11" rx="3" />
+                      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                    </svg>
+                  </button>
+                )}
+              </form>
+              <div className="text-center text-xs text-white/50 mt-2">
+                {rec.error ? `Microphone: ${rec.error}` : "Answers come from Apertus and the SFS documents, checked by code. Verify with SFS technical support."}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {src && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-6" onClick={() => setSrc(null)}>
+          <div className="bg-white text-zinc-900 rounded-2xl w-full max-w-4xl h-[85vh] overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <SourceViewer refs={src.refs} active={src.active} setActive={(i) => setSrc({ ...src, active: i })} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserBubble({ m }: { m: Msg }) {
+  return (
+    <div className="flex flex-col items-end gap-2 fade-up">
+      {m.photo && !m.capture && <img src={m.photo} className="w-32 h-32 object-cover rounded-3xl border border-white/20" alt="" />}
+      {m.capture && (
+        <div className="w-80">
+          <PhotoLabel capture={m.capture} />
+        </div>
+      )}
+      {(m.text || m.voice) && (
+        <div className="glass-soft bg-white/15 rounded-[26px] px-5 py-3 max-w-[80%] text-[17px] leading-snug">
+          {m.voice && <span className="text-amber-200 mr-2">🎙</span>}
+          {m.text || <span className="text-white/60">transcribing…</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AssistantBubble({ m, speaking, stage, onPlay, onSources, onOpen, onAsk }: { m: Msg; speaking: boolean; stage?: string; onPlay: () => void; onSources: (i: number) => void; onOpen: (s: SourceRef) => void; onAsk: (t: string) => void }) {
+  const [showViz, setShowViz] = useState(true);
+  const r = m.res;
+  if (m.error) return <div className="glass rounded-[26px] px-5 py-4 max-w-[85%] text-red-200 fade-up">Something went wrong: {m.error}</div>;
+  if (!r)
+    return (
+      <div className="glass rounded-[26px] px-5 py-4 max-w-[85%] flex items-center gap-3 fade-up">
+        <span className="relative flex w-3 h-3">
+          <span className="absolute inline-flex w-full h-full rounded-full bg-amber-300 opacity-70 animate-ping" />
+          <span className="relative inline-flex w-3 h-3 rounded-full bg-amber-300" />
+        </span>
+        <span className="text-white/80">{stage ?? "Thinking"}…</span>
+      </div>
+    );
+  const b = pathBadge(r);
+  const codes: string[] = r.route?.entities?.codes || [];
+  const intent = r.route?.intent;
+  const showInstall = codes.length > 0 && ["install", "predrill", "open_question", "not_intended", "lookup"].includes(intent) && /drehzahl|rpm|speed|setz|install|drill|bohr|tool|gerät|timber|holz|steel|stahl/i.test(r.question + " " + r.answer);
+  const showBuildup = intent === "select" || !!m.turn?.zone_context;
+  const hasViz = r.viz && r.viz.type && r.viz.type !== "none" && r.viz_data && !r.viz_data.error;
+  const sub = m.turn?.zone?.substrate;
+  return (
+    <div className="flex flex-col gap-3 max-w-[92%] fade-up">
+      <div className="glass rounded-[26px] px-6 py-5">
+        {m.turn?.zone_context && <div className="text-[11px] text-amber-200/90 mb-2">using {m.turn.zone?.name}: {m.turn.zone?.label}</div>}
+        <div className="text-[17px] leading-relaxed whitespace-pre-line">{r.answer}</div>
+        {r.follow_up_question && (
+          <button onClick={() => onAsk(r.follow_up_question!)} className="mt-3 text-sm text-amber-200 hover:text-amber-100">
+            ↳ {r.follow_up_question}
+          </button>
+        )}
+        <div className="flex flex-wrap items-center gap-2 mt-4">
+          {b && <span className={`text-[11px] px-2 py-0.5 rounded-full ${b.c}`}>{b.t}</span>}
+          <span className={`text-[11px] px-2 py-0.5 rounded-full ${CONF[r.confidence] || ""}`}>{r.confidence_label || r.confidence}</span>
+          {m.ms != null && <span className="text-[11px] text-white/45">{(m.ms / 1000).toFixed(1)} s</span>}
+          {m.turn?.transcript?.engine && <span className="text-[11px] text-white/45">voice: {m.turn.transcript.engine}</span>}
+          {m.voiceUrl && (
+            <button onClick={onPlay} className="text-[11px] px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 flex items-center gap-1.5">
+              {speaking ? <SpeakingEq /> : "▶"} {speaking ? "speaking" : "replay"}
+            </button>
+          )}
+        </div>
+        {r.citations.length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-3">
+            {r.citations.map((c, i) => (
+              <button key={c.citation + i} onClick={() => onSources(i)} className="text-xs px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-white/85" title={c.quote || ""}>
+                {c.doc_title}
+                {c.page ? ` · p. ${c.page}` : ""}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {showBuildup && <BuildupExplorer substrate={sub || "concrete"} buildup={m.turn?.zone?.buildup_mm || 200} onOpen={onOpen} />}
+      {showInstall && <InstallCard code={codes[0]} onOpen={onOpen} prefer={/holz|timber/i.test(r.question) ? "timber" : /stahl|steel/i.test(r.question) ? "steel" : undefined} />}
+      {hasViz && !showBuildup && !showInstall && (
+        <div className="rounded-2xl overflow-hidden">
+          <button onClick={() => setShowViz(!showViz)} className="text-xs text-white/60 hover:text-white mb-2">
+            {showViz ? "▾ hide visual" : "▸ show visual"} · {r.viz.type.replace(/_/g, " ")}
+          </button>
+          {showViz && (
+            <div className="bg-white/95 text-zinc-900 rounded-2xl p-3">
+              <VizPanel viz={r.viz} data={r.viz_data} onOpen={onOpen} onPick={(s) => onAsk(`${r.question} ${s}`)} />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

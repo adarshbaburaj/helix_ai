@@ -1,17 +1,16 @@
 """Reflex: shared label space, decision mapping, encoders and head maths (used by train / predict / eval_reflex).
 
-Five pre-retrieval decisions, all derived from one router label (Apertus-70B teacher, the rule router or the student):
-  intent        one of build.INTENTS (19 router intents)
-  missing_slot  the slot a clarify question lacks most urgently (fixed priority, so the teacher's list order does not
-                matter); "none" unless the outcome is clarify
-  risk          structural_safety (wind load / fastener design, product on a substrate it is not made for, pull-through,
-                fastener selection for a build-up, critical substrate) | policy (price, EAN, commercial, out of scope)
-                | low
-  route         system0 (no retrieval; registry / template) | fast_8b (deterministic intents) | main_70b, taken from
-                the pipeline's own DETERMINISTIC / NO_RETRIEVAL sets
-  products      yes | no: does the question name a product code, item or material number
-                (the codes themselves always come from the registry alias table, never from this model)
-"answerable from the documents" is deliberately NOT a decision: that stays with the post-retrieval checks.
+Decisions v2 (pre-retrieval only; "answerable from the documents" stays with the post-retrieval checks):
+  intent               coarse, 8 classes: lookup | compare | select | install | policy_refusal (price / EAN /
+                       commercial / design calculation) | out_of_scope | ask_back_needed | open
+  needs_clarification  yes | no
+  missing_slot         product_code | substrate | buildup_mm | membrane | none   ("none" unless clarification needed)
+  risk_structural      yes | no: a wrong answer could make the roof unsafe (pull-out / pull-through values, wind-load
+                       design, product on a substrate it is not made for, fastener / sleeve selection for a build-up)
+  has_product_code     yes | no: names a registry product code, item or material number (system names such as
+                       isoweld are not codes). The codes themselves always come from the registry, never this model.
+route is NOT learned: route_of() computes it deterministically from the four learned decisions.
+OLD_TO_COARSE maps the 19 fine-grained router intents (build.INTENTS) to the coarse ones.
 """
 from __future__ import annotations
 
@@ -21,65 +20,93 @@ import re
 import numpy as np
 
 from ..config import settings
-from ..engine.pipeline import DETERMINISTIC, NO_RETRIEVAL
 from .build import INTENTS
 
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
 MODEL_DIR = settings.data_dir / "models" / "reflex"
+REFLEX_DATA = settings.data_dir / "reflex"
 HEADS_FILE = MODEL_DIR / "reflex_heads.joblib"
 SPLITS_FILE = MODEL_DIR / "splits.json"
 ROWS_FILE = MODEL_DIR / "rows.jsonl"          # labelled rows + split (SFS-derived text: stays in data/)
-HELDOUT_FILE = MODEL_DIR / "heldout.jsonl"    # paraphrase / spoken / multilingual held-out set (data/)
+HELDOUT_FILE = MODEL_DIR / "heldout.jsonl"    # v1 held-out set (kept for reference)
 PRED_FILE = MODEL_DIR / "predictions.jsonl"   # per-row predictions of every system, written by train
 LAYA_ID = "convaiinnovations/laya-multilingual"
 BGE_ID = "BAAI/bge-m3"
 
-DECISIONS = ["intent", "missing_slot", "risk", "route", "products"]
-SLOT_PRIORITY = ["product_code", "fastening_system", "sleeve_code", "fastener_code", "substrate", "buildup_mm"]
+INTENTS_V2 = ["lookup", "compare", "select", "install", "policy_refusal", "out_of_scope", "ask_back_needed", "open"]
+SLOTS_V2 = ["none", "product_code", "substrate", "buildup_mm", "membrane"]
+DECISIONS = ["intent", "needs_clarification", "missing_slot", "risk_structural", "has_product_code"]
 LABELS = {
-    "intent": list(INTENTS),
-    "missing_slot": ["none"] + SLOT_PRIORITY,
-    "risk": ["low", "policy", "structural_safety"],
-    "route": ["system0", "fast_8b", "main_70b"],
-    "products": ["no", "yes"],
+    "intent": INTENTS_V2,
+    "needs_clarification": ["no", "yes"],
+    "missing_slot": SLOTS_V2,
+    "risk_structural": ["no", "yes"],
+    "has_product_code": ["no", "yes"],
 }
-STRUCTURAL = {"policy:design", "not_intended", "pullthrough", "select"}
-POLICY = {"policy:price", "policy:ean", "policy:commercial", "out_of_scope"}
+ROUTES = ["system0", "fast_8b", "main_70b"]
+
+OLD_TO_COARSE = {
+    "policy:price": "policy_refusal", "policy:ean": "policy_refusal", "policy:design": "policy_refusal",
+    "policy:commercial": "policy_refusal", "out_of_scope": "out_of_scope", "clarify": "ask_back_needed",
+    "false_premise": "lookup", "lookup_matno": "lookup", "lookup": "lookup", "pullthrough": "lookup",
+    "not_intended": "lookup",  # "pull-out value of X in <substrate it is not made for>": a value lookup, structural
+    "install": "install", "predrill": "install",
+    "select": "select", "by_substrate": "select", "combinations": "select",
+    "same_material": "compare", "compare": "compare", "open_question": "open",
+}
+OLD_STRUCTURAL = {"policy:design", "not_intended", "pullthrough", "select"}
+OLD_SLOT = {"product_code": "product_code", "sleeve_code": "product_code", "fastener_code": "product_code",
+            "fastening_system": "product_code", "substrate": "substrate", "buildup_mm": "buildup_mm",
+            "membrane": "membrane"}
+SLOT_PRIORITY = ["product_code", "membrane", "substrate", "buildup_mm"]
+assert set(OLD_TO_COARSE) == set(INTENTS) and set(OLD_TO_COARSE.values()) == set(INTENTS_V2)
+
 OUTCOMES = {"answer", "no_answer", "clarify"}
 SUBSTRATES = {"steel", "timber", "concrete", "aerated_concrete", "critical", "none"}
 LANGS = {"de", "en", "fr", "it"}
 
 
-def route_of(intent: str) -> str:
-    if intent in NO_RETRIEVAL:
+def yn(b) -> str:
+    return "yes" if b else "no"
+
+
+def labels_v2(intent: str, missing: list[str] | str | None = None, structural: bool = False,
+              has_code: bool = False) -> dict:
+    """Coarse decision dict. needs_clarification follows the intent; missing_slot is 'none' unless it is yes."""
+    clar = intent == "ask_back_needed"
+    miss = [missing] if isinstance(missing, str) else list(missing or [])
+    slot = next((s for s in SLOT_PRIORITY if s in miss), "product_code" if clar else "none") if clar else "none"
+    return {"intent": intent, "needs_clarification": yn(clar), "missing_slot": slot,
+            "risk_structural": yn(structural), "has_product_code": yn(has_code)}
+
+
+def coarse_from_old(intent: str, outcome: str, missing: list[str], substrate: str | None, has_code: bool) -> dict:
+    """Fine-grained router label (old 70B teacher prompt or rule router) → v2 decisions."""
+    ci = OLD_TO_COARSE.get(intent, "open")
+    if outcome == "clarify" and ci not in ("policy_refusal", "out_of_scope"):
+        ci = "ask_back_needed"
+    return labels_v2(ci, [OLD_SLOT[m] for m in (missing or []) if m in OLD_SLOT],
+                     intent in OLD_STRUCTURAL or substrate == "critical", has_code)
+
+
+def route_of(d: dict) -> str:
+    """Deterministic route from the learned decisions (proposal for the engine; not learned, not wired):
+    refusals / out of scope / ask-back → system0 (templates, no retrieval); structural risk → main_70b (strongest model
+    + verifier); a named product with lookup / install / select → fast_8b (registry facts phrased by the 8B);
+    everything else → main_70b."""
+    i = d["intent"]
+    if i in ("policy_refusal", "out_of_scope", "ask_back_needed") or d.get("needs_clarification") == "yes":
         return "system0"
-    if intent in DETERMINISTIC:
+    if d.get("risk_structural") == "yes":
+        return "main_70b"
+    if i in ("lookup", "install", "select") and d.get("has_product_code") == "yes":
         return "fast_8b"
     return "main_70b"
 
 
-def risk_of(intent: str, substrate: str | None) -> str:
-    if intent in STRUCTURAL or substrate == "critical":
-        return "structural_safety"
-    if intent in POLICY:
-        return "policy"
-    return "low"
-
-
-def slot_of(outcome: str, missing: list[str]) -> str:
-    if outcome != "clarify":
-        return "none"
-    return next((s for s in SLOT_PRIORITY if s in (missing or [])), "none")
-
-
-def decisions(intent: str, outcome: str, missing: list[str], substrate: str | None, has_product: bool) -> dict:
-    return {"intent": intent, "missing_slot": slot_of(outcome, missing), "risk": risk_of(intent, substrate),
-            "route": route_of(intent), "products": "yes" if has_product else "no"}
-
-
 def teacher_valid(t) -> tuple[dict | None, str]:
-    """(label, status). status: valid | schema_echo (values valid, but returned under "properties") | invalid:<why>."""
+    """Old (v1) teacher schema. (label, status): valid | schema_echo (values valid, under "properties") | invalid:<why>."""
     status = "valid"
     if isinstance(t, dict) and "intent" not in t and isinstance(t.get("properties"), dict):
         t, status = t["properties"], "schema_echo"
@@ -96,7 +123,7 @@ def teacher_valid(t) -> tuple[dict | None, str]:
         return None, f"invalid:substrate={t.get('substrate')!r}"
     if t.get("language") not in LANGS:
         return None, f"invalid:language={t.get('language')!r}"
-    if not isinstance(t.get("missing", []), list) or not all(m in SLOT_PRIORITY for m in t.get("missing") or []):
+    if not isinstance(t.get("missing", []), list) or not all(isinstance(m, str) for m in t.get("missing") or []):
         return None, "invalid:missing"
     if not isinstance(t.get("product_codes", []), list) or not isinstance(t.get("material_numbers", []), list):
         return None, "invalid:lists"
@@ -104,16 +131,16 @@ def teacher_valid(t) -> tuple[dict | None, str]:
 
 
 def teacher_decisions(t: dict) -> dict:
-    return decisions(t["intent"], t["outcome"], list(t.get("missing") or []), t.get("substrate"),
-                     bool(t.get("product_codes") or t.get("material_numbers")))
+    """Old-prompt 70B label → v2 decisions."""
+    return coarse_from_old(t["intent"], t["outcome"], list(t.get("missing") or []), t.get("substrate"),
+                           bool(t.get("product_codes") or t.get("material_numbers")))
 
 
 def rule_decisions(r: dict) -> dict:
-    """The current rule router's stored label mapped into the same decision space."""
+    """The rule router's stored label → v2 decisions."""
     intent = r["intent"] if r["intent"] in INTENTS else "open_question"
-    outcome = "clarify" if intent == "clarify" else "answer"
-    return decisions(intent, outcome, list(r.get("missing") or []), r.get("substrate"),
-                     bool(r.get("codes") or r.get("matnos") or r.get("items")))
+    return coarse_from_old(intent, "clarify" if intent == "clarify" else "answer", list(r.get("missing") or []),
+                           r.get("substrate"), bool(r.get("codes") or r.get("matnos") or r.get("items")))
 
 
 _MASK = re.compile(r"[A-Za-z]{0,8}[-\d][\w,.×x/-]*\d[\w,.×x/-]*|\b[A-Z]{2,}[\w-]*\b")

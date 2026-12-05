@@ -244,6 +244,12 @@ def page_evidence(refs: list[tuple[str, int]], lang: str = "en", start: int = 1)
 
 
 TITLE_CODE_TYPES = ("dop", "product_sheet", "tools_sheet")
+# "what is / difference / which products for" questions: the catalogue's system descriptions and selection tables are a
+# primary source, so catalogue pages lose their 0.9 doc-type prior (equal footing with product sheets)
+CATALOGUE_Q = re.compile(
+    r"\b(was ist|was sind|unterschied|welche[nrs]? .{0,40}(für|bei|auf)|wof(ü|u)r|what is|what are|difference|"
+    r"which .{0,40}(for|on|to)|qu'est-ce|différence|quel(le)?s? .{0,40}(pour|sur)|cos'è|che cos|differenza|"
+    r"qual[ei]? .{0,40}(per|su))", re.I)
 
 
 def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_queries: list[str] | None = None,
@@ -277,6 +283,8 @@ def search(query: str, lang: str = "en", codes: list[str] | None = None, extra_q
         mx = max(fused.values()) if fused else 1.0
         scores = {i: fused[i] / mx for i in cand_ids}
 
+    if prefer_types is None and CATALOGUE_Q.search(" ".join([query] + list(extra_queries or []))):
+        prefer_types = {"catalogue": 1.0 / 0.9}
     code_keys = {alnum_key(c) for c in codes}
     final = []
     for rid, s in scores.items():

@@ -12,7 +12,7 @@ from . import facts as F
 from .router import BUILDUP, COMBINE_Q, COMPARE, DESIGN, INSTALL, LENGTH_Q, MATNO_Q, PREDRILL, PULLT, SAME_MAT
 
 TEMPLATE_INTENTS = {"policy:price", "policy:ean", "policy:design", "policy:commercial", "out_of_scope", "false_premise",
-                    "lookup_matno", "lookup", "not_intended", "by_substrate", "pullthrough"}
+                    "lookup_matno", "lookup", "not_intended", "by_substrate", "pullthrough", "select"}
 
 PU_Q = re.compile(r"(verpackung|vpe|\bve\b|packing|packaging|\bpu\b|stück|pieces|conditionnement|confezion|quantit)", re.I)
 # a second, different ask in the same question → the template would answer only half of it
@@ -126,6 +126,9 @@ def certain(ro, question: str) -> bool:
         return not (INSTALL.search(question) or COMPARE.search(question) or BUILDUP.search(question))
     if i == "out_of_scope":
         return True
+    if i == "select":  # build-up selection: the registry's combination table answers it completely
+        return not (INSTALL.search(question) or COMPARE.search(question) or PULLT.search(question) or
+                    PREDRILL.search(question) or WHY_Q.search(question))
     others = [INSTALL, COMPARE, BUILDUP, COMBINE_Q, PREDRILL, SAME_MAT, DESIGN] + ([] if i in ("pullthrough", "not_intended") else [PULLT])
     if any(r.search(question) for r in others) or WHY_Q.search(question):
         return False
@@ -433,6 +436,46 @@ def _pullthrough(ro, fb, lang):
     return s, ids, "no_answer"
 
 
+OR = {"de": "oder", "en": "or", "fr": "ou", "it": "o"}
+
+
+def _select(ro, fb, lang):
+    d = fb.data.get("selection") or {}
+    b = d.get("best")
+    if not b or not b.get("f_matno") or not d.get("sleeve_items"):
+        return None
+    L, sub, ln = W[lang], SUB[lang].get(ro.ent["substrate"], ro.ent["substrate"]), _len
+    mm = ro.ent["mm_values"] and max(v for v in ro.ent["mm_values"] if v >= 20)
+    f1 = _fact(fb, lambda t: t.startswith("For a build-up"))
+    f2 = _fact(fb, lambda t: t.startswith(f"{b['fastener_item']}: material no."))
+    sl, ids = [], [x["id"] for x in (f1, f2) if x]
+    for v in d["sleeve_items"]:
+        sl.append(f"{v['code']} ({v['item']}, {L['matno']} {v['mat_no']}, {L['pu'].format(n=v['packing_unit'])})")
+        f = _fact(fb, lambda t, v=v: t.startswith(f"Sleeve {v['item']}:"))
+        ids += [f["id"]] if f else []
+    sleeves = f" {OR[lang]} ".join(sl)
+    fz = f"{b['fastener_item']} ({L['matno']} {b['f_matno']}, {L['pu'].format(n=b['f_pu'])})"
+    cl = f"{ln(b['clamp_min_mm'])}–{ln(b['clamp_max_mm'])} mm"
+    s = [{"de": f"Für {ln(mm)} mm Aufbau auf {sub}: Befestiger {fz} mit Tülle {sleeves}, Tüllenlänge {ln(b['sleeve_length_mm'])} mm; "
+                f"diese Kombination deckt eine Klemmlänge von {cl} ab.",
+          "en": f"For a {ln(mm)} mm build-up on {sub}: fastener {fz} with sleeve {sleeves}, sleeve length {ln(b['sleeve_length_mm'])} mm; "
+                f"this combination covers a clamping length of {cl}.",
+          "fr": f"Pour une épaisseur de {ln(mm)} mm sur {sub} : fixation {fz} avec douille {sleeves}, longueur de douille "
+                f"{ln(b['sleeve_length_mm'])} mm ; cette combinaison couvre une longueur de serrage de {cl}.",
+          "it": f"Per uno spessore di {ln(mm)} mm su {sub}: fissaggio {fz} con tassello {sleeves}, lunghezza del tassello "
+                f"{ln(b['sleeve_length_mm'])} mm; questa combinazione copre una lunghezza di serraggio di {cl}."}[lang]]
+    alt = _fact(fb, lambda t: t.startswith("Alternative:"))
+    if alt:
+        a = next(x for x in d["alternatives"] if x["fastener_item"] != b["fastener_item"] or x["sleeve_type"] != b["sleeve_type"])
+        acl = f"{ln(a['clamp_min_mm'])}–{ln(a['clamp_max_mm'])} mm"
+        s.append({"de": f"Alternative: {a['fastener_item']} mit Tülle {a['sleeve_type']} {ln(a['sleeve_length_mm'])} mm (Klemmlänge {acl}).",
+                  "en": f"Alternative: {a['fastener_item']} with sleeve {a['sleeve_type']} {ln(a['sleeve_length_mm'])} mm (clamping length {acl}).",
+                  "fr": f"Alternative : {a['fastener_item']} avec douille {a['sleeve_type']} {ln(a['sleeve_length_mm'])} mm (longueur de serrage {acl}).",
+                  "it": f"Alternativa: {a['fastener_item']} con tassello {a['sleeve_type']} {ln(a['sleeve_length_mm'])} mm (lunghezza di serraggio {acl})."}[lang])
+        ids.append(alt["id"])
+    return s, ids, "answer"
+
+
 def render(ro, fb, question: str) -> dict | None:
     """Template answer in the ask()/LLM answer format, or None (→ LLM path)."""
     if not certain(ro, question):
@@ -453,6 +496,8 @@ def render(ro, fb, question: str) -> dict | None:
         out = _by_substrate(ro, fb, lang)
     elif i == "pullthrough":
         out = _pullthrough(ro, fb, lang)
+    elif i == "select":
+        out = _select(ro, fb, lang)
     else:
         out = None
     if not out:

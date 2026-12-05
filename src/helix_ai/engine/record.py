@@ -73,6 +73,11 @@ def build(question: str, ans: dict, citations: list[dict], v: dict, model: str, 
     if ans.get("_fallback"):
         out_checks.append({"check": "LLM unavailable: verified registry facts stated verbatim" if not ans.get("_deferred")
                            else "LLM unavailable: question deferred, nothing answered", "status": "passed"})
+    if llm_ran and checked:
+        lf = v.get("label_fixes") or []
+        out_checks.append({"check": "Mat.-Nr. / Art.-Nr. labels match the registry", "status": "passed",
+                           **({"why": "corrected in code: " + "; ".join(f"{x['label']} → {x['fixed_to']} ({', '.join(x['numbers'])})"
+                                                                     for x in lf)} if lf else {})})
     out_checks += [{"check": n, "status": "not assessed", "why": why} for n, why in NOT_ASSESSED_ALWAYS]
     path = ("template (no LLM)" if templ else "deferred (no LLM reachable)" if ans.get("_deferred") else
             "evidence-only (no LLM)" if ans.get("_fallback") else

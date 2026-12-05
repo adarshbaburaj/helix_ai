@@ -214,6 +214,7 @@ def _verify(ans: dict, fb, pages: list[dict], question: str, lang: str, ro) -> d
     v = V.check(ans, fb.items, pages, question, lang, ro.intent)
     if ro.intent == "compare":
         v = V.compare_check(ans, v, ro.ent, fb.items)
+    v = V.attribution_check(ans, v)
     return v
 
 
@@ -293,6 +294,15 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
                 trace["repair_error"] = str(e)[:200]
             if not v["ok"]:
                 ans = V.strip_offending(ans, v)
+                if v.get("misattributed"):
+                    ans = V.strip_misattributed(ans, v)
+                    trace["stripped_numbers"] = v["misattributed"]
+        # Mat.-Nr. vs Art.-Nr.: the label next to a 7-digit number must match the registry's type (fixed in code)
+        fixed, lfix = V.fix_number_labels(ans.get("answer") or "", lang)
+        if lfix:
+            ans = {**ans, "answer": fixed}
+            v = {**v, "label_fixes": lfix}
+            trace["label_fixes"] = lfix
         T["t_verify"] = time.perf_counter() - t4
     except llm.LLMError as e:  # every link failed: evidence only
         trace["llm_error"] = str(e)[:300]

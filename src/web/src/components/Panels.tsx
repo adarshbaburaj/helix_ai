@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AskResult, getJSON, SUBSTRATE_LABEL } from "../api";
 import type { SourceRef } from "./SourceViewer";
 import { SelectionViz } from "./Viz";
+import SourceViewer from "./SourceViewer";
 
 const CONF_STYLE: Record<string, string> = {
   high: "bg-emerald-100 text-emerald-800 border-emerald-300",
@@ -422,6 +423,82 @@ function Ladder({ l }: { l: any }) {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+const AUDIT_KIND: Record<string, string> = {
+  number_collision: "Same number, different items",
+  packing_unit: "Packing unit differs",
+  fr_info_change: "Possibly superseded FR Info",
+  numbering: "Mat.-Nr. vs Art.-Nr.",
+};
+const AUDIT_STYLE: Record<string, string> = {
+  "possible conflict, needs review": "bg-red-50 text-red-800 border-red-200",
+  "different numbering convention, needs review": "bg-sky-50 text-sky-800 border-sky-200",
+  "possibly superseded information, needs review": "bg-amber-50 text-amber-800 border-amber-200",
+};
+
+export function Auditor() {
+  const [d, setD] = useState<any>(null);
+  const [kind, setKind] = useState<string>("number_collision");
+  const [q, setQ] = useState("");
+  const [refs, setRefs] = useState<SourceRef[]>([]);
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    getJSON("/api/auditor").then(setD).catch(() => setD({ findings: [], counts: {} }));
+  }, []);
+  if (!d) return <div className="text-sm text-zinc-500">loading…</div>;
+  const shown = d.findings.filter((f: any) => f.kind === kind && (!q || JSON.stringify(f).toLowerCase().includes(q.toLowerCase())));
+  const openAll = (f: any, i: number) => {
+    setRefs(f.evidence.filter((e: any) => e.doc_id && e.page).map((e: any) => ({ doc_id: e.doc_id, page: e.page, quote: String(e.value).split(" ")[0], label: `${e.doc_title} p.${e.page} · ${e.label}` })));
+    setActive(i);
+  };
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <div className="flex flex-col gap-3">
+        <div className="bg-white rounded-lg border border-zinc-200 p-4">
+          <h3 className="font-semibold">Knowledge auditor</h3>
+          <p className="text-xs text-zinc-600 mt-1">{d.note}</p>
+          <div className="flex flex-wrap gap-2 mt-3">
+            {Object.keys(AUDIT_KIND).map((k) => (
+              <button key={k} onClick={() => setKind(k)} className={`text-xs px-2 py-1 rounded border ${kind === k ? "bg-zinc-900 text-white border-zinc-900" : "border-zinc-300 hover:bg-zinc-50"}`}>
+                {AUDIT_KIND[k]} ({d.counts?.[k] ?? 0})
+              </button>
+            ))}
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="filter (item, number, document)…" className="text-xs border rounded px-2 py-1 flex-1 min-w-[160px]" />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 max-h-[70vh] overflow-y-auto pr-1">
+          {shown.length === 0 && <div className="text-sm text-zinc-500">No findings of this kind.</div>}
+          {shown.slice(0, 200).map((f: any) => (
+            <div key={f.id} className="bg-white rounded-lg border border-zinc-200 p-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="mono text-[11px] text-zinc-400">{f.id}</span>
+                <span className={`text-[11px] px-2 py-0.5 rounded border ${AUDIT_STYLE[f.label] ?? "border-zinc-200"}`}>{f.label}</span>
+                <span className="text-[11px] text-zinc-400">{f.resolution}</span>
+              </div>
+              <div className="text-sm mt-1">{f.summary}</div>
+              <div className="flex flex-wrap gap-1 mt-2">
+                {f.evidence.map((e: any, i: number) => (
+                  <button
+                    key={i}
+                    disabled={!e.doc_id}
+                    onClick={() => openAll(f, f.evidence.filter((x: any) => x.doc_id && x.page).indexOf(e))}
+                    className="text-[11px] px-2 py-0.5 rounded border border-zinc-300 bg-zinc-50 hover:bg-amber-50 text-left"
+                  >
+                    📄 {e.doc_title ?? "?"} p.{e.page ?? "–"} · {e.label}: <span className="mono font-medium">{String(e.value)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {shown.length > 200 && <div className="text-xs text-zinc-500">showing 200 of {shown.length}; use the filter</div>}
+        </div>
+      </div>
+      <div className="bg-white rounded-lg border border-zinc-200 shadow-sm h-[78vh] sticky top-4 overflow-hidden">
+        <SourceViewer refs={refs} active={active} setActive={setActive} />
+      </div>
     </div>
   );
 }

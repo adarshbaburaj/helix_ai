@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { ask, askMultimodal, AskResult, getJSON, setOffline } from "./api";
 import SourceViewer, { SourceRef } from "./components/SourceViewer";
 import VizPanel from "./components/Viz";
-import { AnswerCard, Copilot, EvalTab, EvidenceRecord, Session, Trace } from "./components/Panels";
+import { AnswerCard, Auditor, Copilot, EvalTab, EvidenceRecord, Session, Trace } from "./components/Panels";
 
-const TABS = ["Ask", "Selection copilot", "Evaluation", "Glasses session"] as const;
+const TABS = ["Ask", "Selection copilot", "Knowledge auditor", "Evaluation", "Glasses session"] as const;
 type Tab = (typeof TABS)[number];
 
 const EXAMPLES = [
@@ -241,6 +241,7 @@ export default function App() {
           </div>
         )}
         {tab === "Selection copilot" && <Copilot onOpen={(s) => (openSource(s), setTab("Ask"))} />}
+        {tab === "Knowledge auditor" && <Auditor />}
         {tab === "Evaluation" && <EvalTab />}
         {tab === "Glasses session" && <Session feed={feed} onSelect={(r) => (show(r), setTab("Ask"))} />}
       </main>

@@ -300,6 +300,13 @@ def select(substrate: str, buildup_mm: float, sleeve: str | None = None) -> dict
     return {"result": res, "viz_data": R.viz_data({"type": "selection"}, {"selection": res["data"]}, None)}
 
 
+@app.get("/api/auditor")
+def auditor() -> dict:
+    """Knowledge auditor: source disagreements with provenance, labelled for review, never auto-resolved."""
+    from ..engine import auditor as AU
+    return AU.findings()
+
+
 @app.get("/api/registry/matrix")
 def matrix(substrate: str | None = None) -> dict:
     rows = T.q("SELECT * FROM system_matrix" + (" WHERE substrate=?" if substrate else ""), *([substrate] if substrate else []))

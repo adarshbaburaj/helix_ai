@@ -136,13 +136,27 @@ def bm25(query: str, codes: list[str], k: int = 40) -> list[tuple[str, float]]:
     return [(r["rid"], -r["s"]) for r in rows]
 
 
+_QV: dict[tuple, np.ndarray] = {}
+
+
+def query_vectors(queries: list[str]) -> np.ndarray:
+    """BGE-M3 query vectors, memoised (adaptive retrieval reuses the first round's vectors instead of encoding again)."""
+    key = tuple(queries)
+    if key not in _QV:
+        model = _dense()[0]
+        with _lock:
+            _QV[key] = model.encode(queries, normalize_embeddings=True, convert_to_numpy=True).astype(np.float32)
+        if len(_QV) > 256:
+            _QV.pop(next(iter(_QV)))
+    return _QV[key]
+
+
 def dense(queries: list[str], k: int = 40) -> list[tuple[str, float]]:
     d = _dense()
     if d is None:
         return []
     model, emb, rids = d
-    with _lock:
-        qv = model.encode(queries, normalize_embeddings=True, convert_to_numpy=True).astype(np.float32)
+    qv = query_vectors(queries)
     sims = (emb @ qv.T).max(axis=1)
     top = np.argsort(-sims)[:k]
     return [(rids[i], float(sims[i])) for i in top]

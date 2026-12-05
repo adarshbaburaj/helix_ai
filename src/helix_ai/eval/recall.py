@@ -13,6 +13,7 @@ import json
 
 from .. import llm
 from ..config import settings
+from ..engine import adaptive as AD
 from ..engine import facts as F
 from ..engine import pipeline as P
 from ..engine.router import route
@@ -23,7 +24,7 @@ from .run_eval import load_split
 KS = (5, 10, 20)
 
 
-def evidence_list(question: str, lang: str | None, translations: bool = True, k: int = 20) -> tuple[list[dict], dict]:
+def evidence_list(question: str, lang: str | None, translations: bool = True, k: int = 20, adaptive: bool = True) -> tuple[list[dict], dict]:
     ro = route(question, lang)
     fb = F.build(ro)
     refs = [(f["doc_id"], f["page"]) for f in fb.items if f.get("doc_id") and f.get("page")]
@@ -33,7 +34,12 @@ def evidence_list(question: str, lang: str | None, translations: bool = True, k:
                   open_question=ro.intent == "open_question")
     have = {(p["doc_id"], p["page"]) for p in pages}
     pages += [p for p in sr["items"] if (p["doc_id"], p["page"]) not in have]
-    return pages[:k], {"intent": ro.intent, "translations": extra_q}
+    info = {"intent": ro.intent, "translations": extra_q}
+    if adaptive and AD.ENABLED and ro.intent not in P.DETERMINISTIC:  # same second round as the pipeline (k = 8 there)
+        top, info["sufficiency"] = AD.run(question, ro.lang, ro, fb, pages[:8], extra_q, k=8)
+        rest = [p for p in pages if (p["doc_id"], p["page"]) not in {(q["doc_id"], q["page"]) for q in top}]
+        pages = top + rest
+    return pages[:k], info
 
 
 def gold_of(item: dict) -> list[dict]:
@@ -55,18 +61,20 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", default="")
     ap.add_argument("--no-translations", action="store_true")
+    ap.add_argument("--no-adaptive", action="store_true")
     a = ap.parse_args()
-    llm.CACHE_ONLY = True
+    llm.CACHE_ONLY = a.no_adaptive  # the adaptive check may make (cached) 8B sufficiency calls
     rows = []
     for it in load_split("dev"):
         gold = gold_of(it)
         if not gold:
             continue
         ev, info = evidence_list(it["Question"], (it.get("Language") or "").lower() or None,
-                                 translations=not a.no_translations)
+                                 translations=not a.no_translations, adaptive=not a.no_adaptive)
         d, p = ranks(gold, ev)
         rows.append({"id": it["ID"], "lang": it.get("Language"), "intent": info["intent"],
                      "n_translations": len(info["translations"]),
+                     "sufficiency": info.get("sufficiency"),
                      "gold": "; ".join(f"{g['title']} p.{g['page']}" for g in gold), "doc_rank": d, "page_rank": p,
                      "top3": [f"{e['doc_title'][:40]} p.{e['page']}" for e in ev[:3]]})
     n = len(rows)

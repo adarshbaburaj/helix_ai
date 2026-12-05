@@ -17,6 +17,7 @@ from . import cite as C
 from . import record as REC
 from . import facts as F
 from . import render as R
+from . import adaptive as AD
 from . import templates as TPL
 from . import verify as V
 from .router import route
@@ -242,7 +243,7 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
                                       "llm_calls": []}, repairs=0, v=vt)
             V.log(question, vt, "template_rejected")
 
-    pages, top_score = [], 1.0
+    pages, top_score, suff = [], 1.0, None
     t2 = time.perf_counter()
     fact_refs = [(f["doc_id"], f["page"]) for f in fb.items if f.get("doc_id") and f.get("page")]
     if ro.intent in DETERMINISTIC and fact_refs:
@@ -259,6 +260,9 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
         for n, p in enumerate(extra, start=len(pages) + 1):
             p["id"] = f"e{n}"
         pages, top_score = pages + extra, sr["top_score"]
+        if AD.ENABLED and ro.intent not in DETERMINISTIC:  # LLM path only: is the evidence enough?
+            pages, suff = AD.run(question, lang, ro, fb, pages, extra_q, k=k)
+            T["t_adaptive"] = suff["t_s"]
         if ro.intent == "open_question":
             F.catalogue_rows_from_evidence(fb, pages, lang)
     T["t_retrieve"] = time.perf_counter() - t2
@@ -266,6 +270,8 @@ def ask(question: str, lang: str | None = None, context: dict | None = None) -> 
     model = _pick_model(ro.intent, bool(fb.items))
     trace = {"route": ro.as_dict(), "facts": fb.items, "evidence": [{k: p[k] for k in ("id", "citation", "score", "doc_id", "page")} for p in pages],
              "model": model, "llm_calls": [], "chain": []}
+    if suff is not None:
+        trace["sufficiency"] = suff
     t3 = time.perf_counter()
     repairs = 0
     try:

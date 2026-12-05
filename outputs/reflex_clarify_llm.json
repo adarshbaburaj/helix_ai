@@ -1,0 +1,317 @@
+{
+ "concurrency": 4,
+ "prompt_file": "src/helix_ai/reflex/clarify_llm.py",
+ "results": {
+  "apertus-v1-5-8b": {
+   "fresh60": {
+    "n": 60,
+    "n_yes_gold": 29,
+    "nc_acc": 0.55,
+    "yes_recall": 0.8620689655172413,
+    "yes_precision": 0.5208333333333334,
+    "missing_slot_acc": 0.31666666666666665,
+    "p50_latency_s": 0.20014289599930635,
+    "n_uncached": 60,
+    "invalid": 0,
+    "wall_s": 3.4,
+    "errors": [
+     {
+      "n": 1,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 5,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 6,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 7,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 10,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 13,
+      "gold": "no/none",
+      "pred": "yes/membrane"
+     },
+     {
+      "n": 15,
+      "gold": "yes/substrate",
+      "pred": "no/none"
+     },
+     {
+      "n": 19,
+      "gold": "no/none",
+      "pred": "yes/buildup_mm"
+     },
+     {
+      "n": 21,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 25,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 26,
+      "gold": "no/none",
+      "pred": "yes/membrane"
+     },
+     {
+      "n": 28,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 30,
+      "gold": "no/none",
+      "pred": "yes/membrane"
+     },
+     {
+      "n": 33,
+      "gold": "yes/substrate",
+      "pred": "no/none"
+     },
+     {
+      "n": 36,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 37,
+      "gold": "no/none",
+      "pred": "yes/buildup_mm"
+     },
+     {
+      "n": 38,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 39,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 40,
+      "gold": "yes/membrane",
+      "pred": "no/none"
+     },
+     {
+      "n": 43,
+      "gold": "yes/substrate",
+      "pred": "no/none"
+     },
+     {
+      "n": 44,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 48,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 50,
+      "gold": "no/none",
+      "pred": "yes/membrane"
+     },
+     {
+      "n": 53,
+      "gold": "no/none",
+      "pred": "yes/buildup_mm"
+     },
+     {
+      "n": 55,
+      "gold": "no/none",
+      "pred": "yes/buildup_mm"
+     },
+     {
+      "n": 58,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 59,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     }
+    ]
+   },
+   "gold": {
+    "n": 79,
+    "n_yes_gold": 8,
+    "nc_acc": 0.27848101265822783,
+    "yes_recall": 1.0,
+    "yes_precision": 0.12307692307692308,
+    "missing_slot_acc": 0.17721518987341772,
+    "p50_latency_s": 0.1972983750019921,
+    "n_uncached": 79,
+    "invalid": 0,
+    "wall_s": 4.3
+   }
+  },
+  "apertus-v1-5-70b-thinking": {
+   "fresh60": {
+    "n": 60,
+    "n_yes_gold": 29,
+    "nc_acc": 0.6,
+    "yes_recall": 0.8275862068965517,
+    "yes_precision": 0.5581395348837209,
+    "missing_slot_acc": 0.36666666666666664,
+    "p50_latency_s": 0.5153261665000173,
+    "n_uncached": 60,
+    "invalid": 0,
+    "wall_s": 8.6,
+    "errors": [
+     {
+      "n": 1,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 3,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 7,
+      "gold": "no/none",
+      "pred": "yes/buildup_mm"
+     },
+     {
+      "n": 10,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 19,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 21,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 22,
+      "gold": "yes/buildup_mm",
+      "pred": "no/none"
+     },
+     {
+      "n": 23,
+      "gold": "yes/buildup_mm",
+      "pred": "no/none"
+     },
+     {
+      "n": 24,
+      "gold": "yes/membrane",
+      "pred": "no/none"
+     },
+     {
+      "n": 25,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 26,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 28,
+      "gold": "no/none",
+      "pred": "yes/buildup_mm"
+     },
+     {
+      "n": 30,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 36,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 38,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 44,
+      "gold": "no/none",
+      "pred": "yes/substrate"
+     },
+     {
+      "n": 45,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 48,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 51,
+      "gold": "yes/buildup_mm",
+      "pred": "no/none"
+     },
+     {
+      "n": 53,
+      "gold": "no/none",
+      "pred": "yes/buildup_mm"
+     },
+     {
+      "n": 55,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 58,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 59,
+      "gold": "no/none",
+      "pred": "yes/product_code"
+     },
+     {
+      "n": 60,
+      "gold": "yes/membrane",
+      "pred": "no/none"
+     }
+    ]
+   },
+   "gold": {
+    "n": 79,
+    "n_yes_gold": 8,
+    "nc_acc": 0.4430379746835443,
+    "yes_recall": 1.0,
+    "yes_precision": 0.15384615384615385,
+    "missing_slot_acc": 0.3670886075949367,
+    "p50_latency_s": 0.4857161250038189,
+    "n_uncached": 79,
+    "invalid": 0,
+    "wall_s": 11.2
+   }
+  }
+ }
+}

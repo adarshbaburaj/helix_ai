@@ -112,7 +112,9 @@ async def ask_multimodal(text: str | None = Form(None), lang: str | None = Form(
     if image is not None or label_text:
         from ..vision import perceive
         data = await image.read() if image is not None else None
-        if data:
+        if data:  # faces blurred before the photo is stored or sent to the vision model
+            from ..vision import faces
+            data = (await asyncio.to_thread(faces.blur_jpeg, data))[0]
             img_path = MEDIA_DIR / f"img_{int(time.time() * 1000)}.jpg"
             img_path.write_bytes(data)
         pv = await loop.run_in_executor(None, perceive.perceive, data, question, label_text)
@@ -367,6 +369,8 @@ async def glasses_frame(image: UploadFile = File(...)) -> dict:
     data = await image.read()
     if not data or len(data) > 2_000_000:
         raise HTTPException(400, "empty or oversized frame")
+    from ..vision import faces
+    data = (await asyncio.to_thread(faces.blur_jpeg, data))[0]  # faces blurred before anyone sees the frame
     _FRAME.update(jpeg=data, ts=time.time(), n=_FRAME["n"] + 1)
     await hub.broadcast({"type": "frame", "ts": _FRAME["ts"], "n": _FRAME["n"]})
     return {"ok": True, "n": _FRAME["n"]}

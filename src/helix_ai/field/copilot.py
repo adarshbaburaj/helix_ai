@@ -74,7 +74,11 @@ def capture(image: bytes | None, source: str = "phone", label_text: str | None =
     t0 = time.perf_counter()
     m = mem()
     img_name = None
-    if image:
+    faces_n = 0
+    if image:  # faces blurred before the photo is stored, shown or read
+        from ..vision import faces
+        image, fb, _ = faces.blur_jpeg(image)
+        faces_n = len(fb)
         MEDIA.mkdir(parents=True, exist_ok=True)
         img_name = f"cap_{int(time.time() * 1000)}.jpg"
         (MEDIA / img_name).write_bytes(image)
@@ -88,7 +92,12 @@ def capture(image: bytes | None, source: str = "phone", label_text: str | None =
     z = m.zone(zone)
     cid = m.add_capture(img_name, rd.get("text", ""), pv.get("decision", "unknown"), confirmed, pv.get("codes", []), source,
                         zone=z["id"])
-    return {"capture_id": cid, "image_url": f"/api/field/media/{img_name}" if img_name else None, "ocr": rd,
+    try:  # AR overlay for the photo: label boxes + registry card, from the same OCR result (no second read)
+        from . import live
+        ar = live.labels_from_ocr(rd) if rd.get("lines") else []
+    except Exception:  # noqa: BLE001
+        ar = []
+    return {"capture_id": cid, "image_url": f"/api/field/media/{img_name}" if img_name else None, "ocr": rd, "ar": ar, "faces_blurred": faces_n,
             "decision": pv.get("decision"), "confirmed": confirmed, "codes_unconfirmed": pv.get("codes", []),
             "misread": pv.get("misread", []), "zone": z, "compatibility": compatibility(confirmed, z),
             "t_capture_s": round(time.perf_counter() - t0, 3), "_pv": pv}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { getJSON } from "../api";
+import { ArImage } from "./ArOverlay";
 import type { SourceRef } from "./SourceViewer";
 
 type Open = (s: SourceRef) => void;
@@ -273,6 +274,9 @@ export function PhotoLabel({ capture }: { capture: any }) {
   const hit = (t: string) => keys.some((k) => norm(t).includes(k) || k.includes(norm(t)));
   return (
     <div className="rounded-2xl overflow-hidden glass-soft">
+      {capture.ar ? (
+        <ArImage src={capture.image_url} labels={capture.ar} />
+      ) : (
       <div className="relative">
         <img src={capture.image_url} className="w-full max-h-72 object-contain bg-black/30" alt="photo" />
         {lines.map((l, i) =>
@@ -289,6 +293,7 @@ export function PhotoLabel({ capture }: { capture: any }) {
           ) : null,
         )}
       </div>
+      )}
       <div className="p-3 text-xs text-white/80 flex flex-wrap gap-2 items-center">
         {conf.length ? (
           conf.map((c) => (

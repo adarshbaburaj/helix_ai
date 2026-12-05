@@ -1,51 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { getJSON } from "../api";
+import { AR_COLOR, ArLabel, ArOverlay, SUB_ICON } from "./ArOverlay";
 
-type Param = { label: string; value: string; substrate: string; src_doc: string; src_page: number };
-type Card = {
-  code: string;
-  family?: string;
-  summary: string;
-  coating?: string;
-  material?: string;
-  use_on: string[];
-  not_documented_on: string[];
-  params: Param[];
-  n_variants: number;
-  src_doc?: string;
-};
-type Label = {
-  box: [number, number, number, number];
-  status: "confirmed" | "family" | "check" | "unknown";
-  lines: string[];
-  item?: string;
-  code?: string;
-  mat_no?: string;
-  packing_unit?: number;
-  length_mm?: number;
-  item_src?: { doc: string; page: number };
-  near: { read: string; candidates: { number: string; item: string }[] }[];
-  unknown: string[];
-  card?: Card;
-};
-type Result = { labels: Label[]; t_ocr_s?: number; t_total_s?: number; frame_n?: number; frame_age_s?: number; waiting?: boolean };
+type Label = ArLabel;
+type Result = { labels: Label[]; faces?: number[][]; t_ocr_s?: number; t_total_s?: number; frame_n?: number; frame_age_s?: number; waiting?: boolean };
 
-const COLOR: Record<Label["status"], string> = {
-  confirmed: "#22c55e",
-  family: "#f59e0b",
-  check: "#f97316",
-  unknown: "#ef4444",
-};
-const SUB_ICON: Record<string, string> = { steel: "🔩 steel", timber: "🪵 timber", concrete: "🧱 concrete", aerated_concrete: "aerated concrete" };
+const COLOR = AR_COLOR;
 const HOLD_MS = 1200; // keep the last boxes this long when a frame reads nothing (motion blur), so they do not flicker
-
-function tagText(l: Label) {
-  if (l.status === "unknown") return `not in SFS registry: ${[...l.unknown].join(" · ") || l.lines[0]}`;
-  if (l.status === "check") return `check number: ${l.near.map((n) => n.read).join(", ")}`;
-  const name = l.item ?? `${l.code} (length not read)`;
-  const subs = l.card ? l.card.use_on.map((s) => SUB_ICON[s] ?? s).join("  ") : "";
-  return `${name}${subs ? "  ·  " + subs : ""}`;
-}
 
 /** Live label view: camera frames (glasses or laptop) -> boxes on each SFS label + registry card. No LLM, no storage. */
 export default function LiveView() {
@@ -66,8 +27,14 @@ export default function LiveView() {
       .catch(() => {});
   }, []);
 
+  const [faces, setFaces] = useState<number[][]>([]);
+  const lastFace = useRef(0);
   const accept = (r: Result) => {
     const now = performance.now();
+    if (r.faces?.length) {
+      lastFace.current = now;
+      setFaces(r.faces);
+    } else if (now - lastFace.current > 1500) setFaces([]);
     if (r.labels.length) lastHit.current = now;
     setRes((old) => (r.labels.length || !old || now - lastHit.current > HOLD_MS ? r : { ...r, labels: old.labels }));
   };
@@ -193,25 +160,23 @@ export default function LiveView() {
               />
             )
           )}
-          {labels.map((l, i) => {
-            const [x0, y0, x1, y1] = l.box;
-            const c = COLOR[l.status];
-            return (
+          {source === "laptop" &&
+            faces.map((b, i) => (
               <div
-                key={i}
-                className="absolute transition-all duration-200 ease-out"
-                style={{ left: `${x0 * 100}%`, top: `${y0 * 100}%`, width: `${(x1 - x0) * 100}%`, height: `${(y1 - y0) * 100}%` }}
-              >
-                <div className="absolute -inset-1.5 rounded-lg border-[3px] live-box" style={{ borderColor: c, boxShadow: `0 0 18px ${c}88` }} />
-                <div
-                  className="absolute left-0 -top-8 whitespace-nowrap rounded-md px-2 py-1 text-[12px] font-semibold text-zinc-900 shadow-lg"
-                  style={{ background: c }}
-                >
-                  {tagText(l)}
-                </div>
-              </div>
-            );
-          })}
+                key={`f${i}`}
+                className="absolute rounded-[40%] transition-all duration-300 ease-out"
+                style={{
+                  left: `${b[0] * 100 - 4}%`,
+                  top: `${b[1] * 100 - 4}%`,
+                  width: `${(b[2] - b[0]) * 100 + 8}%`,
+                  height: `${(b[3] - b[1]) * 100 + 8}%`,
+                  backdropFilter: "blur(28px)",
+                  WebkitBackdropFilter: "blur(28px)",
+                  background: "rgba(120,120,130,.35)",
+                }}
+              />
+            ))}
+          <ArOverlay labels={labels} />
           {err && <div className="absolute inset-x-3 bottom-3 rounded-lg bg-black/70 px-3 py-2 text-sm">{err}</div>}
           {!err && labels.length === 0 && res && (
             <div className="absolute inset-x-3 bottom-3 rounded-lg bg-black/50 px-3 py-2 text-xs text-white/70">
@@ -224,6 +189,7 @@ export default function LiveView() {
           <span><b style={{ color: COLOR.family }}>■</b> product family read, length not</span>
           <span><b style={{ color: COLOR.check }}>■</b> number one digit off: check</span>
           <span><b style={{ color: COLOR.unknown }}>■</b> not an SFS registry entry</span>
+          <span className="ml-auto">🙂 faces are blurred</span>
         </div>
       </div>
 

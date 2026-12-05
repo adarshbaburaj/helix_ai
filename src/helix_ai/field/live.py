@@ -91,6 +91,21 @@ def scan(jpeg: bytes, max_side: int = 960) -> dict:
     t0 = time.perf_counter()
     rd = ocr.read(jpeg, max_side=max_side)
     t_ocr = time.perf_counter() - t0
+    out = labels_from_ocr(rd)
+    try:  # laptop camera: the video plays in the browser, which blurs these boxes (glasses frames arrive blurred)
+        import cv2
+        import numpy as np
+        from ..vision import faces
+        arr = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        face_boxes = [[round(v, 4) for v in faces._pad(b)] for b in faces.detect(arr)] if arr is not None else []
+    except Exception:  # noqa: BLE001
+        face_boxes = []
+    return {"labels": out, "faces": face_boxes, "n_text": len(rd.get("lines", [])), "ocr_ok": rd.get("ok", False),
+            "t_ocr_s": round(t_ocr, 3), "t_total_s": round(time.perf_counter() - t0, 3)}
+
+
+def labels_from_ocr(rd: dict) -> list[dict]:
+    """Label boxes + registry cards from an OCR result that has line boxes (ocr.read). Also used for clicked photos."""
     lines = []
     for ln in rd.get("lines", []):
         h = _line_hits(ln["text"])
@@ -139,8 +154,7 @@ def scan(jpeg: bytes, max_side: int = 960) -> dict:
                     "item_src": {"doc": item["src_doc"], "page": item["src_page"]} if item else None,
                     "near": [{"read": n["number"], "candidates": n["candidates"]} for n in near],
                     "unknown": L["unknown"], "card": card(code) if code else None})
-    return {"labels": out, "n_text": len(rd.get("lines", [])), "ocr_ok": rd.get("ok", False),
-            "t_ocr_s": round(t_ocr, 3), "t_total_s": round(time.perf_counter() - t0, 3)}
+    return out
 
 
 # latest glasses frame scanned once, whoever asks (several dashboards share one result)

@@ -16,25 +16,25 @@
  "sets": {
   "dev": {
    "correct": [
-    0.2,
-    0.4,
-    0.45,
-    0.7,
-    0.75
+    0.15,
+    0.55,
+    0.55,
+    0.8,
+    0.8
    ],
    "halluc": [
-    0.6,
-    0.35,
-    0.4,
-    0.25,
-    0.1
+    0.45,
+    0.3,
+    0.3,
+    0.2,
+    0.0
    ],
    "behaviour": [
     0.35,
-    0.45,
-    0.65,
-    0.8,
-    0.85
+    0.6,
+    0.75,
+    0.9,
+    0.95
    ],
    "source": [
     0.0,
@@ -48,14 +48,14 @@
     2.78,
     6.88,
     40.07,
-    21.89
+    0.51
    ],
    "p95_s": [
     4.48,
     13.73,
     23.57,
     89.19,
-    89.18
+    4.63
    ],
    "n": [
     20,
@@ -67,46 +67,46 @@
   },
   "dbq": {
    "correct": [
-    0.153,
-    0.623,
-    0.727,
-    0.55,
-    0.576
+    0.166,
+    0.629,
+    0.662,
+    0.834,
+    0.874
    ],
    "halluc": [
-    0.589,
-    0.205,
-    0.291,
-    0.159,
-    0.079
+    0.464,
+    0.166,
+    0.298,
+    0.119,
+    0.026
    ],
    "behaviour": [
     0.457,
     0.821,
-    0.755,
+    0.808,
     0.861,
-    0.96
+    0.993
    ],
    "source": [
     0.0,
     0.192,
-    0.432,
+    0.496,
     0.92,
-    0.856
+    0.928
    ],
    "p50_s": [
     1.46,
     2.22,
-    16.89,
+    10.43,
     0.05,
-    0.04
+    0.02
    ],
    "p95_s": [
-    20.8,
+    10.74,
     6.01,
     101.54,
     82.77,
-    31.82
+    3.92
    ],
    "n": [
     151,
@@ -121,19 +121,27 @@
  "note": "dev n=20, dbq ~150: small samples. LLM cache reads on, so repeated LLM calls are fast; halluc = unsupported number/code vs cited evidence (L0: vs all documents) or must-not-say hit.",
  "stamps": {
   "L0": [
+   "4b38edb+dirty dense=7194 sections=608",
    "a9060c3 dense=7194 sections=608"
   ],
   "L1": [
+   "4b38edb+dirty dense=7194 sections=608",
    "b129563 dense=7194 sections=608"
   ],
   "L2": [
+   "4b38edb+dirty dense=7194 sections=608",
    "b129563 dense=7194 sections=608"
   ],
   "L3": [
+   "4b38edb+dirty dense=7194 sections=608",
    "b129563 dense=7194 sections=608"
   ],
   "L4": [
-   "b129563 dense=7194 sections=608"
+   "2880a2b+dirty dense=7194 sections=608",
+   "4b38edb+dirty dense=7194 sections=608"
   ]
- }
+ },
+ "judge_versions": [
+  "v2"
+ ]
 }

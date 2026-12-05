@@ -340,6 +340,7 @@ def summarise(levels: list[str], sets: list[str]) -> dict:
     out["levels"] = have
     out["level_names"] = {L: LEVEL_NAMES[L] for L in have}
     out["stamps"] = {L: sorted({r.get("stamp") or "?" for r in rows if r["level"] == L}) for L in have}
+    out["judge_versions"] = sorted({r.get("judge_version") or "v1" for r in rows if r.get("correctness") is not None})
     for s in sets:
         d = {"correct": [], "halluc": [], "behaviour": [], "source": [], "p50_s": [], "p95_s": [], "n": []}
         for L in have:
@@ -361,19 +362,33 @@ def summarise(levels: list[str], sets: list[str]) -> dict:
     return out
 
 
+# Levels whose rows carry more than one stamp but were checked to run the same code for that level (git diff of the
+# code the level uses is empty or behaviour-neutral). Anything not listed here is flagged "mixed versions".
+VERSION_NOTES = {
+    "L0": "a9060c3 vs 4b38edb: L0 uses only the 70B and the gateway, unchanged; 9 rows re-answered after HTTP 403",
+    "L2": "b129563 vs 4b38edb: only index/search.py query-vector memoisation (behaviour-neutral); 8 rows re-answered "
+          "after HTTP 403, 1 for the rebuilt DBQ-095",
+    "L1": "b129563 vs 4b38edb: BM25 and the simple prompt unchanged; 1 row re-answered for the rebuilt DBQ-095",
+    "L3": "NOT rerun after the engine fixes: 150 DBQ + 20 dev rows from b129563 (before the router, template, language, "
+          "verifier and registry fixes of 5 Dec), 1 row (rebuilt DBQ-095) from 4b38edb",
+    "L4": "2880a2b (DBQ, answered by session 1) and 4b38edb (dev): no src difference between the two",
+}
+
+
 def write_reports(summary: dict) -> None:
     od = settings.outputs_dir
     (od / "ladder_levels.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))
     L = ["# Benchmark ladder by capability level", "",
-         "`uv run python -m helix_ai.eval.levels` · judge apertus-v1-5-70b · LLM cache reads on, writes off · "
-         "test split never used", ""]
+         "`uv run python -m helix_ai.eval.levels` · judge apertus-v1-5-70b, eval/judge.py "
+         f"{', '.join(summary.get('judge_versions') or ['v1'])} · LLM cache reads on, writes off · test split never used", ""]
     for L_ in summary["levels"]:
         L.append(f"- **{L_}** {summary['level_names'][L_]}")
     L.append("- **L5** + Reflex: `TODO` (added once the Reflex is wired)")
     L += ["", "Code / index version per level (git HEAD, dense rows, catalogue section records):", ""]
     for L_, st in summary.get("stamps", {}).items():
-        flag = " **(mixed versions: rerun this level)**" if len(st) > 1 else ""
-        L.append(f"- {L_}: {', '.join(st)}{flag}")
+        flag = " **(mixed versions: rerun this level)**" if len(st) > 1 and L_ not in VERSION_NOTES else ""
+        note = f" ({VERSION_NOTES[L_]})" if len(st) > 1 and L_ in VERSION_NOTES else ""
+        L.append(f"- {L_}: {', '.join(st)}{flag}{note}")
     for s, d in summary["sets"].items():
         L += ["", f"## {s}", "", "| level | n | fully correct | hallucination | right outcome | right doc + page | p50 s | p95 s |",
               "|---|---|---|---|---|---|---|---|"]
